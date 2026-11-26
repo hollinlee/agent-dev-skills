@@ -1,0 +1,29 @@
+# .agents/delegate.yaml
+# Maps logical agents (astra, sol) to local codex-cli profiles or models.
+# Tip: Create standalone ~/.codex/astra.config.toml and ~/.codex/sol.config.toml files
+# (layered over ~/.codex/config.toml via `--profile`), or set explicit `model` names below.
+
+codex_bin: "codex"
+timeout_seconds: 900
+max_rework_rounds: 2
+
+agents:
+  astra:
+    profile: "astra"      # Passed as `codex exec --profile astra` (leave "" to omit)
+    model: ""             # Optional override: passed as `codex exec --model <model>`
+    extra_args: []        # Optional flags, e.g. ["-c", "model_reasoning_effort=\"high\""]
+  sol:
+    profile: "sol"        # Passed as `codex exec --profile sol` (leave "" to omit)
+    model: ""             # Optional override: passed as `codex exec --model <model>`
+    extra_args: []
+
+roles:
+  critique:
+    agent: "astra"
+    sandbox: "read-only"
+  implement:
+    agent: "sol"
+    sandbox: "workspace-write"
+  review:
+    agent: "astra"
+    sandbox: "read-only"

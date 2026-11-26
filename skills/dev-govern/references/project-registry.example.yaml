@@ -1,0 +1,28 @@
+# .agents/project-registry.yaml
+# Single source of truth for reusable project assets, canonical documentation whitelist,
+# and anti-hardcode rules. Read by `dev-plan`, `dev-review`, and `dev-govern`.
+
+assets:
+  style_tokens:
+    # Register global CSS variables, Tailwind theme configs, or design token files here.
+    # Example: "src/styles/tokens.css"
+    []
+  config_centers:
+    # Register central runtime/env configuration modules here (never hardcode URLs/limits inline).
+    # Example: "src/config/index.ts"
+    []
+  shared_modules:
+    # Register shared UI components, hooks, and utility directories/files here.
+    # Example: "src/components/ui/*"
+    []
+
+docs_whitelist:
+  - "README.md"
+  - "AGENTS.md"
+
+anti_hardcode:
+  enable_builtin_rules: true
+  custom_rules: []
+
+governance:
+  agents_md_max_lines: 120
