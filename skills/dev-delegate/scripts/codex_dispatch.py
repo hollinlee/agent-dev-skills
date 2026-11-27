@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import argparse
 import datetime as dt
 import json
@@ -12,7 +13,12 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows fallback
+    fcntl = None  # type: ignore
 
 
 DEFAULT_CONFIG: Dict[str, Any] = {
@@ -31,6 +37,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
 }
 
 SAFE_TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+SAFE_SHARD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
 VERDICT_RE = re.compile(r"^\s*(VERDICT|STATUS)\s*:\s*([A-Z_]+)\s*$", re.MULTILINE)
 
 
@@ -295,6 +302,21 @@ def cmd_doctor(repo_root: Path) -> int:
     return 0 if resolved_bin else 1
 
 
+@contextmanager
+def state_file_lock(task_dir: Path) -> Iterator[None]:
+    """Cross-process advisory lock protecting concurrent shard updates to state.json."""
+    task_dir.mkdir(parents=True, exist_ok=True)
+    lock_path = task_dir / ".state.lock"
+    with lock_path.open("a+", encoding="utf-8") as lock_fh:
+        if fcntl is not None:
+            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if fcntl is not None:
+                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+
+
 def load_task_state(task_dir: Path, task_id: str) -> Dict[str, Any]:
     state_path = task_dir / "state.json"
     if state_path.is_file():
@@ -304,75 +326,97 @@ def load_task_state(task_dir: Path, task_id: str) -> Dict[str, Any]:
         "created_at": dt.datetime.now(dt.timezone.utc).isoformat(),
         "implement_runs": 0,
         "rework_count": 0,
+        "rework_counted_for_review_round": 0,
         "review_round": 0,
         "critique_round": 0,
         "last_review_verdict": None,
         "escalated": False,
         "escalation_reason": None,
         "threads": {},
+        "shards": {},
+        "shard_runs": {},
         "history": [],
     }
 
 
 def save_task_state(task_dir: Path, state: Dict[str, Any]) -> None:
     state["updated_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
-    (task_dir / "state.json").write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp_path = task_dir / "state.json.tmp"
+    tmp_path.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp_path.replace(task_dir / "state.json")
 
 
-def build_role_prompt(role: str, task_id: str, user_prompt: str, repo_root: Path) -> str:
+def build_role_prompt(
+    role: str,
+    task_id: str,
+    user_prompt: str,
+    repo_root: Path,
+    shard: Optional[str] = None,
+    shard_files: Optional[List[str]] = None,
+) -> str:
     task_rel = f".dev/tasks/{task_id}"
     registry_note = (
-        "Read `.agents/project-registry.yaml` first if it exists to verify canonical style tokens, "
-        "central config files, shared utilities, and the documentation whitelist."
+        "请先阅读 `.agents/project-registry.yaml`（若涉及前端/UI 文件，同步阅读 `DESIGN.md`），"
+        "核实本项目的全局样式 Token、配置中心、公共模块与正式文档白名单。请使用中文输出简明评审/执行说明。"
     )
+    shard_clause = ""
+    if role == "implement" and shard:
+        files_desc = ", ".join(f"`{p}`" for p in (shard_files or [])) or "派发指令中指定的本分片专属文件"
+        shard_clause = (
+            f"\n[并行分片隔离契约 —— 当前分片：`{shard}`]\n"
+            f"- 当前有多个 Sol 分片在同一工作区并发执行。你**只允许**新建或修改本分片专属文件范围：{files_desc}。\n"
+            "- **严禁**触碰其他分片负责的文件或未分配给本分片的公共入口文件；若发现必须修改分片外文件，立即停机并输出 `STATUS: BLOCKED_SCOPE_BREACH`。\n"
+            "- 编码期间优先针对本分片目标文件运行单文件校验，避免执行会锁死全局构建目录的重型命令。\n"
+        )
     if role == "critique":
         protocol = f"""
-[ROLE: ASTRA DESIGN CRITIQUE — READ-ONLY SANDBOX]
-Task workspace artifacts: `{task_rel}/` (draft contract: `{task_rel}/plan.md`).
+[角色：ASTRA 独立架构挑刺 —— 只读沙箱]
+任务草稿目录：`{task_rel}/`（待审契约：`{task_rel}/plan.md`）。
 {registry_note}
 
-Evaluate the proposed plan independently and critically:
-1. Reuse & Single Source of Truth: Did the plan miss existing style tokens, config centers, or shared helpers registered in `.agents/project-registry.yaml`? Does it introduce hardcoded values or duplicate styling?
-2. Dead-Code Hygiene: Are `cleanup_targets` complete for everything superseded by this change?
-3. Scope & Simplicity: Is there over-engineering, hidden breaking behavior, or missing edge-case coverage?
-4. Do NOT modify any files. Keep findings concise and actionable.
+请站在独立、挑剔的视角审阅该方案：
+1. 资产复用与单一真相源：是否遗漏了 `.agents/project-registry.yaml` 或 `DESIGN.md` 中已登记的样式 Token、配置中心或公共函数？是否存在硬编码或重复造轮子风险？
+2. 死代码清理完整性：`cleanup_targets` 是否完整覆盖了本次改动将淘汰的旧文件与旧符号？
+3. 边界与复杂度：是否存在过度设计、隐蔽破坏性变更或前端“AI 味”堆砌风险？
+4. 严禁修改任何文件，问题列表需具体可执行。
 
-End your response with EXACTLY one of these lines on its own final line:
+回复的最后一行必须单独且精确输出以下三者之一（请勿附加标点或额外字符）：
 VERDICT: APPROVED
 VERDICT: REVISE
 VERDICT: FUNDAMENTAL_DISAGREEMENT
 """.strip()
     elif role == "implement":
         protocol = f"""
-[ROLE: SOL BOUNDED IMPLEMENTER — WORKSPACE-WRITE SANDBOX]
-Task contract: `{task_rel}/plan.md`.
-{registry_note}
+[角色：SOL 受控代码实现 —— 工作区写沙箱]
+执行契约：`{task_rel}/plan.md`。
+{registry_note}{shard_clause}
 
-Execution Contract (STRICT):
-1. Only create or modify files listed under `allowed_files` in `{task_rel}/plan.md` (never create unwhitelisted `.md` docs).
-2. Reuse every item listed in `must_reuse`; do NOT hardcode style values, magic constants, or duplicate helpers.
-3. Delete or clean up every item listed in `cleanup_targets` so zero orphaned/dead code remains.
-4. Mid-coding validation: run ONLY the lightweight `fast_checks` specified in `{task_rel}/plan.md` (lint, typecheck, targeted unit tests). Do NOT run slow full-repo test suites.
-5. ESCALATION RULE: If completing the task genuinely requires modifying files or core configs outside `allowed_files`, STOP immediately without touching out-of-scope files, explain why, and output `STATUS: BLOCKED_SCOPE_BREACH`.
+强制执行铁律：
+1. 严禁越界：只允许新建或修改 `{task_rel}/plan.md` 中 `allowed_files` 列出的文件（严禁新建未加白的 `.md` 文档）。
+2. 强制复用：必须导入并复用 `must_reuse` 中的所有资产，严禁硬编码样式色值、魔法常量或重复编写已有工具函数。
+3. 死代码核销：必须彻底删除或清理 `cleanup_targets` 中列出的全部废弃文件与符号，不留死代码残余。
+4. 前端去“AI 味”铁律（涉及 UI 时）：严格遵循 `DESIGN.md` 与 `style_tokens` —— 严禁在模块标题上方加无意义胶囊小标签（Eyebrow Badge），严禁写复述界面的说明书式长副标题，严禁圆角框套圆角框，严禁无来由默认紫蓝渐变，严禁编造 `Lorem ipsum` / `John Doe` / `+24% vs last month` 等假占位数据。
+5. 轻量校验：编码期间只允许运行 `{task_rel}/plan.md` 中声明的秒级 `fast_checks`（lint、typecheck、单文件测试），禁止跑全仓慢速测试套件。
+6. 越界停机上报：若发现必须修改 `allowed_files` 之外的文件或核心配置才能完成需求，立即停止且不要触碰越界文件，说明原因并输出 `STATUS: BLOCKED_SCOPE_BREACH`。
 
-End your response with EXACTLY one of these lines on its own final line:
+回复的最后一行必须单独且精确输出以下三者之一（请勿附加标点或额外字符）：
 STATUS: COMPLETED
 STATUS: BLOCKED_SCOPE_BREACH
 STATUS: BLOCKED_ERROR
 """.strip()
     elif role == "review":
         protocol = f"""
-[ROLE: ASTRA INDEPENDENT CODE REVIEW — READ-ONLY SANDBOX]
-Task contract: `{task_rel}/plan.md`.
+[角色：ASTRA 独立代码审查 —— 只读沙箱]
+执行契约：`{task_rel}/plan.md`。
 {registry_note}
 
-Audit the current working tree changes (`git status` and `git diff HEAD`) in a clean, skeptical context:
-1. Contract Compliance: Do the code changes match external behavior goals, `must_reuse` entries, and `allowed_files`?
-2. Anti-Entropy Audit: Any hardcoded colors/styles/configs instead of shared tokens? Any duplicated helper logic? Any leftover dead code from `cleanup_targets`?
-3. Correctness & Edge Cases: Check error handling, state regressions, type safety, and test adequacy.
-4. Do NOT modify any files. List concrete `file:line` findings if requesting changes.
+请在全新、审慎的上下文中核查当前工作区改动（`git status` 与 `git diff HEAD`）：
+1. 契约一致性：代码是否准确兑现了目标行为、`must_reuse` 复用项及 `allowed_files` 边界？
+2. 反熵增与 UI 质感审查：是否存在绕过 Token 的硬编码色值/配置？是否残留了未删净的 `cleanup_targets` 死代码？若涉及前端 UI，是否混入了“AI 味”反模式（顶部无意义小标签、说明书式废话副标题、圆角框套圆角框、默认紫蓝渐变、假占位指标）？
+3. 正确性与边界：检查异常处理、状态回归风险、类型安全与测试覆盖。
+4. 严禁修改任何文件；如需打回修改，请列出精确到 `文件:行号` 的具体问题。
 
-End your response with EXACTLY one of these lines on its own final line:
+回复的最后一行必须单独且精确输出以下三者之一（请勿附加标点或额外字符）：
 VERDICT: PASS
 VERDICT: CHANGES_REQUESTED
 VERDICT: ESCALATE_TO_HUMAN
@@ -380,7 +424,7 @@ VERDICT: ESCALATE_TO_HUMAN
     else:
         raise ValueError(f"Unsupported role: {role}")
 
-    return f"{protocol}\n\n---\n### Dispatch Instructions\n{user_prompt.strip()}\n"
+    return f"{protocol}\n\n---\n### 本次派发指令\n{user_prompt.strip()}\n"
 
 
 def build_codex_command(
@@ -467,20 +511,47 @@ def extract_verdict(text: str) -> Optional[str]:
     return matches[-1][1]
 
 
-def artifact_filename(role: str, state: Dict[str, Any]) -> str:
+def artifact_filename(role: str, run_seq: int, shard: Optional[str] = None) -> str:
     if role == "critique":
-        return f"critique-round-{state['critique_round'] + 1}.md"
+        return f"critique-round-{run_seq}.md"
     if role == "implement":
-        return f"implement-run-{state['implement_runs'] + 1}.md"
+        if shard:
+            return f"implement-shard-{shard}-run-{run_seq}.md"
+        return f"implement-run-{run_seq}.md"
     if role == "review":
-        return f"review-round-{state['review_round'] + 1}.md"
-    return f"{role}.md"
+        return f"review-round-{run_seq}.md"
+    return f"{role}-{run_seq}.md"
+
+
+def _parse_shard_files(raw_list: Optional[List[str]]) -> List[str]:
+    if not raw_list:
+        return []
+    parsed: List[str] = []
+    for item in raw_list:
+        for part in str(item).split(","):
+            clean = part.strip()
+            if clean:
+                parsed.append(clean)
+    return parsed
 
 
 def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
     if not SAFE_TASK_ID_RE.match(args.task_id):
         print(json.dumps({"ok": False, "error": f"Invalid task_id '{args.task_id}'."}), file=sys.stderr)
         return 2
+
+    shard: Optional[str] = args.shard.strip() if getattr(args, "shard", None) else None
+    if shard:
+        if args.role != "implement":
+            print(
+                json.dumps({"ok": False, "error": "--shard is only supported with --role implement."}),
+                file=sys.stderr,
+            )
+            return 2
+        if not SAFE_SHARD_RE.match(shard):
+            print(json.dumps({"ok": False, "error": f"Invalid shard name '{shard}'."}), file=sys.stderr)
+            return 2
+    shard_files = _parse_shard_files(getattr(args, "shard_files", None))
 
     cfg, _ = load_delegate_config(repo_root)
     role_cfg = (cfg.get("roles") or {}).get(args.role)
@@ -499,59 +570,12 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
     if args.role in ("critique", "review"):
         sandbox = "read-only"  # Hard safety invariant: Astra never writes files.
 
-    task_dir = repo_root / ".dev" / "tasks" / args.task_id
-    logs_dir = task_dir / "logs"
-    logs_dir.mkdir(parents=True, exist_ok=True)
-    state = load_task_state(task_dir, args.task_id)
-    max_rework = int(cfg.get("max_rework_rounds", 2))
-
-    # Circuit-breaker pre-check before starting an unauthorized rework round
-    if (
-        args.role == "implement"
-        and state["last_review_verdict"] == "CHANGES_REQUESTED"
-        and state["rework_count"] >= max_rework
-        and not args.human_override
-    ):
-        reason = (
-            f"Circuit breaker tripped: rework_count ({state['rework_count']}) reached "
-            f"max_rework_rounds ({max_rework}) without passing Astra review."
-        )
-        state["escalated"] = True
-        state["escalation_reason"] = reason
-        save_task_state(task_dir, state)
-        print(
-            json.dumps(
-                {
-                    "ok": False,
-                    "escalate_to_human": True,
-                    "escalation_reason": reason,
-                    "task_id": args.task_id,
-                    "role": args.role,
-                    "rework_count": state["rework_count"],
-                },
-                indent=2,
-                ensure_ascii=False,
-            )
-        )
-        return 3
-
     user_prompt = args.prompt or ""
     if args.prompt_file:
         user_prompt = Path(args.prompt_file).read_text(encoding="utf-8")
     if not user_prompt.strip():
         print(json.dumps({"ok": False, "error": "Prompt cannot be empty."}), file=sys.stderr)
         return 2
-
-    # Never use `resume` on read-only critique/review roles so `--sandbox read-only` is always explicitly enforced.
-    resume_thread_id: Optional[str] = None
-    if args.resume and args.role == "implement":
-        resume_thread_id = (state.get("threads") or {}).get("implement")
-
-    out_name = artifact_filename(args.role, state)
-    out_file = task_dir / out_name
-    log_stem = out_name[:-3]
-    jsonl_log = logs_dir / f"{log_stem}.jsonl"
-    stderr_log = logs_dir / f"{log_stem}.stderr.log"
 
     codex_bin = str(cfg.get("codex_bin") or "codex")
     resolved_bin = shutil.which(codex_bin)
@@ -568,7 +592,92 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
         )
         return 127
 
-    full_prompt = build_role_prompt(args.role, args.task_id, user_prompt, repo_root)
+    task_dir = repo_root / ".dev" / "tasks" / args.task_id
+    logs_dir = task_dir / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    max_rework = int(cfg.get("max_rework_rounds", 2))
+    thread_key = f"implement:{shard}" if (args.role == "implement" and shard) else args.role
+
+    # Phase 1 (Locked): Circuit-breaker pre-check + atomic run-slot reservation
+    resume_thread_id: Optional[str] = None
+    with state_file_lock(task_dir):
+        state = load_task_state(task_dir, args.task_id)
+        exhausted_rework = (
+            args.role == "implement"
+            and state["last_review_verdict"] == "CHANGES_REQUESTED"
+            and state["rework_count"] >= max_rework
+            and int(state.get("rework_counted_for_review_round", 0)) < int(state.get("review_round", 0))
+            and not args.human_override
+        )
+        if exhausted_rework:
+            reason = (
+                f"Circuit breaker tripped: rework_count ({state['rework_count']}) reached "
+                f"max_rework_rounds ({max_rework}) without passing Astra review."
+            )
+            state["escalated"] = True
+            state["escalation_reason"] = reason
+            save_task_state(task_dir, state)
+            print(
+                json.dumps(
+                    {
+                        "ok": False,
+                        "escalate_to_human": True,
+                        "escalation_reason": reason,
+                        "task_id": args.task_id,
+                        "role": args.role,
+                        "shard": shard,
+                        "rework_count": state["rework_count"],
+                    },
+                    indent=2,
+                    ensure_ascii=False,
+                )
+            )
+            return 3
+
+        # Never use `resume` on read-only critique/review roles so `--sandbox read-only` is always explicitly enforced.
+        if args.resume and args.role == "implement":
+            threads_map = state.get("threads") or {}
+            resume_thread_id = threads_map.get(thread_key) or (None if shard else threads_map.get("implement"))
+
+        if args.role == "critique":
+            run_seq = int(state.get("critique_round", 0)) + 1
+            state["critique_round"] = run_seq
+        elif args.role == "review":
+            run_seq = int(state.get("review_round", 0)) + 1
+            state["review_round"] = run_seq
+        else:
+            has_prior_impl = int(state.get("implement_runs", 0)) > 0
+            if (
+                has_prior_impl
+                and state.get("last_review_verdict") == "CHANGES_REQUESTED"
+                and int(state.get("rework_counted_for_review_round", 0)) < int(state.get("review_round", 0))
+            ):
+                state["rework_count"] = int(state.get("rework_count", 0)) + 1
+                state["rework_counted_for_review_round"] = int(state.get("review_round", 0))
+            state["implement_runs"] = int(state.get("implement_runs", 0)) + 1
+            if shard:
+                shard_runs = state.setdefault("shard_runs", {})
+                run_seq = int(shard_runs.get(shard, 0)) + 1
+                shard_runs[shard] = run_seq
+            else:
+                run_seq = state["implement_runs"]
+
+        save_task_state(task_dir, state)
+
+    out_name = artifact_filename(args.role, run_seq, shard=shard)
+    out_file = task_dir / out_name
+    log_stem = out_name[:-3]
+    jsonl_log = logs_dir / f"{log_stem}.jsonl"
+    stderr_log = logs_dir / f"{log_stem}.stderr.log"
+
+    full_prompt = build_role_prompt(
+        args.role,
+        args.task_id,
+        user_prompt,
+        repo_root,
+        shard=shard,
+        shard_files=shard_files,
+    )
     cmd = build_codex_command(
         codex_bin=resolved_bin,
         repo_root=repo_root,
@@ -597,6 +706,7 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
                     "ok": False,
                     "error": f"Codex execution timed out after {timeout_sec}s.",
                     "role": args.role,
+                    "shard": shard,
                     "task_id": args.task_id,
                 },
                 indent=2,
@@ -616,58 +726,71 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
     final_text = out_file.read_text(encoding="utf-8").strip() if out_file.is_file() else fallback_msg.strip()
     verdict = extract_verdict(final_text)
 
-    # Update counters & threads
-    if thread_id:
-        state.setdefault("threads", {})[args.role] = thread_id
-    if args.role == "critique":
-        state["critique_round"] += 1
-    elif args.role == "implement":
-        if state["implement_runs"] > 0 and state["last_review_verdict"] == "CHANGES_REQUESTED":
-            state["rework_count"] += 1
-        state["implement_runs"] += 1
-    elif args.role == "review":
-        state["review_round"] += 1
-        state["last_review_verdict"] = verdict
+    # Phase 2 (Locked): Reload latest state.json and merge completion record without clobbering sibling shards
+    with state_file_lock(task_dir):
+        state = load_task_state(task_dir, args.task_id)
+        if thread_id:
+            state.setdefault("threads", {})[thread_key] = thread_id
+        if args.role == "review":
+            state["last_review_verdict"] = verdict
+        if shard:
+            state.setdefault("shards", {})[shard] = {
+                "last_verdict": verdict,
+                "thread_id": thread_id,
+                "shard_files": shard_files,
+                "output_file": str(out_file.relative_to(repo_root)),
+                "updated_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            }
 
-    escalate = False
-    escalation_reason: Optional[str] = None
-    if verdict == "FUNDAMENTAL_DISAGREEMENT":
-        escalate = True
-        escalation_reason = "Astra reported FUNDAMENTAL_DISAGREEMENT on the architectural plan."
-    elif verdict == "BLOCKED_SCOPE_BREACH":
-        escalate = True
-        escalation_reason = "Sol halted due to BLOCKED_SCOPE_BREACH (requires changes outside allowed_files)."
-    elif verdict == "ESCALATE_TO_HUMAN":
-        escalate = True
-        escalation_reason = "Astra requested immediate human escalation during code review."
-    elif (
-        args.role == "review"
-        and verdict == "CHANGES_REQUESTED"
-        and state["rework_count"] >= max_rework
-    ):
-        escalate = True
-        escalation_reason = (
-            f"Review round {state['review_round']} still returned CHANGES_REQUESTED after "
-            f"{state['rework_count']} rework rounds (max_rework_rounds={max_rework})."
+        escalate = False
+        escalation_reason: Optional[str] = None
+        if verdict == "FUNDAMENTAL_DISAGREEMENT":
+            escalate = True
+            escalation_reason = "Astra reported FUNDAMENTAL_DISAGREEMENT on the architectural plan."
+        elif verdict == "BLOCKED_SCOPE_BREACH":
+            escalate = True
+            shard_tag = f" (shard '{shard}')" if shard else ""
+            escalation_reason = f"Sol{shard_tag} halted due to BLOCKED_SCOPE_BREACH (requires changes outside allowed scope)."
+        elif verdict == "ESCALATE_TO_HUMAN":
+            escalate = True
+            escalation_reason = "Astra requested immediate human escalation during code review."
+        elif (
+            args.role == "review"
+            and verdict == "CHANGES_REQUESTED"
+            and state["rework_count"] >= max_rework
+        ):
+            escalate = True
+            escalation_reason = (
+                f"Review round {state['review_round']} still returned CHANGES_REQUESTED after "
+                f"{state['rework_count']} rework rounds (max_rework_rounds={max_rework})."
+            )
+
+        if escalate:
+            state["escalated"] = True
+            state["escalation_reason"] = escalation_reason
+        elif args.role == "review" and verdict == "PASS":
+            state["escalated"] = False
+            state["escalation_reason"] = None
+
+        state.setdefault("history", []).append(
+            {
+                "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "role": args.role,
+                "shard": shard,
+                "shard_files": shard_files,
+                "agent": agent_name,
+                "sandbox": sandbox,
+                "resumed_from": resume_thread_id,
+                "thread_id": thread_id,
+                "exit_code": proc.returncode,
+                "duration_seconds": duration_sec,
+                "verdict": verdict,
+                "output_file": str(out_file.relative_to(repo_root)),
+            }
         )
-
-    state["escalated"] = escalate
-    state["escalation_reason"] = escalation_reason
-    state.setdefault("history", []).append(
-        {
-            "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
-            "role": args.role,
-            "agent": agent_name,
-            "sandbox": sandbox,
-            "resumed_from": resume_thread_id,
-            "thread_id": thread_id,
-            "exit_code": proc.returncode,
-            "duration_seconds": duration_sec,
-            "verdict": verdict,
-            "output_file": str(out_file.relative_to(repo_root)),
-        }
-    )
-    save_task_state(task_dir, state)
+        save_task_state(task_dir, state)
+        cur_rework_count = state["rework_count"]
+        cur_review_round = state["review_round"]
 
     summary_lines = [ln for ln in final_text.splitlines() if ln.strip()][-12:]
     result = {
@@ -675,12 +798,13 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
         "exit_code": proc.returncode,
         "task_id": args.task_id,
         "role": args.role,
+        "shard": shard,
         "agent": agent_name,
         "sandbox": sandbox,
         "thread_id": thread_id,
         "verdict": verdict,
-        "rework_count": state["rework_count"],
-        "review_round": state["review_round"],
+        "rework_count": cur_rework_count,
+        "review_round": cur_review_round,
         "max_rework_rounds": max_rework,
         "escalate_to_human": escalate,
         "escalation_reason": escalation_reason,
@@ -716,7 +840,16 @@ def build_parser() -> argparse.ArgumentParser:
     run_p.add_argument("--role", required=True, choices=["critique", "implement", "review"])
     run_p.add_argument("--prompt", help="Task prompt text.")
     run_p.add_argument("--prompt-file", help="Read task prompt text from file.")
-    run_p.add_argument("--resume", action="store_true", help="Resume previous implement thread for this task.")
+    run_p.add_argument(
+        "--shard",
+        help="Optional parallel shard name (for --role implement), isolating output files and thread_id.",
+    )
+    run_p.add_argument(
+        "--shard-files",
+        action="append",
+        help="Comma-separated or repeated subset of allowed_files owned exclusively by this shard.",
+    )
+    run_p.add_argument("--resume", action="store_true", help="Resume previous implement thread (or shard thread) for this task.")
     run_p.add_argument("--agent", help="Override logical agent name (astra or sol).")
     run_p.add_argument("--profile", help="Override codex --profile.")
     run_p.add_argument("--model", help="Override codex --model.")

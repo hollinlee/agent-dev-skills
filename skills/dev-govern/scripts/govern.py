@@ -250,6 +250,7 @@ def cmd_status(repo_root: Path) -> int:
                     "has_explore": (entry / "explore.md").is_file(),
                     "has_plan": (entry / "plan.md").is_file(),
                     "implement_runs": state.get("implement_runs", 0),
+                    "shards": sorted((state.get("shards") or {}).keys()),
                     "rework_count": state.get("rework_count", 0),
                     "review_round": state.get("review_round", 0),
                     "last_review_verdict": state.get("last_review_verdict"),

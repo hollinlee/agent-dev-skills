@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import stat
@@ -62,7 +63,7 @@ class WorkflowScriptsTest(unittest.TestCase):
         bin_dir.mkdir(exist_ok=True)
         codex_path = bin_dir / "codex"
         script_code = """#!/usr/bin/env python3
-import json, os, sys
+import fcntl, json, os, sys
 from pathlib import Path
 
 args = sys.argv[1:]
@@ -72,9 +73,14 @@ if args == ["--version"]:
 
 prompt_stdin = sys.stdin.read()
 log_file = Path(os.environ["MOCK_CODEX_LOG"])
-records = json.loads(log_file.read_text()) if log_file.exists() else []
-records.append({"args": args, "stdin_len": len(prompt_stdin)})
-log_file.write_text(json.dumps(records))
+lock_file = Path(str(log_file) + ".lock")
+with lock_file.open("a+") as lfh:
+    fcntl.flock(lfh.fileno(), fcntl.LOCK_EX)
+    records = json.loads(log_file.read_text()) if log_file.exists() else []
+    records.append({"args": args, "stdin_len": len(prompt_stdin), "stdin": prompt_stdin})
+    seq = len(records)
+    log_file.write_text(json.dumps(records))
+    fcntl.flock(lfh.fileno(), fcntl.LOCK_UN)
 
 out_path = None
 if "-o" in args:
@@ -85,7 +91,7 @@ if is_resume:
     thread_id = args[2]
 else:
     profile = args[args.index("--profile") + 1] if "--profile" in args else "default"
-    thread_id = f"thread-{profile}-{len(records)}"
+    thread_id = f"thread-{profile}-{seq}"
 
 reply = os.environ.get("MOCK_CODEX_REPLY", "All good.\\nVERDICT: APPROVED")
 print(json.dumps({"type": "thread.started", "thread_id": thread_id}))
@@ -383,6 +389,114 @@ if out_path:
         )
         self.assertEqual(blocked_rework.returncode, 3)
         self.assertTrue(json.loads(blocked_rework.stdout)["escalate_to_human"])
+
+    def test_parallel_shards_concurrent_execution_and_thread_isolation(self) -> None:
+        run_py(GOVERN_SCRIPT, "init", cwd=self.proj)
+        mock_codex = self._create_mock_codex()
+        call_log = Path(self.tmp.name) / "parallel_calls.json"
+        codex_home = Path(self.tmp.name) / "codex-home-par"
+        codex_home.mkdir()
+        (codex_home / "astra.config.toml").write_text('model = "gpt-astra"\n', encoding="utf-8")
+        (codex_home / "sol.config.toml").write_text('model = "sol"\nmodel_reasoning_effort = "medium"\n', encoding="utf-8")
+
+        env_sol = {
+            "CODEX_BIN": str(mock_codex),
+            "CODEX_HOME": str(codex_home),
+            "MOCK_CODEX_LOG": str(call_log),
+            "MOCK_CODEX_REPLY": "Shard done.\nSTATUS: COMPLETED",
+        }
+
+        shard_specs = [
+            ("api", "src/api/*"),
+            ("ui", "src/components/*"),
+            ("tests", "tests/*"),
+        ]
+
+        def launch_shard(spec: tuple[str, str]) -> subprocess.CompletedProcess:
+            s_name, s_files = spec
+            return run_py(
+                DISPATCH_SCRIPT,
+                "run",
+                "--task-id",
+                "par-task",
+                "--role",
+                "implement",
+                "--shard",
+                s_name,
+                "--shard-files",
+                s_files,
+                "--prompt",
+                f"Implement shard {s_name}",
+                cwd=self.proj,
+                env=env_sol,
+            )
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            results = list(pool.map(launch_shard, shard_specs))
+
+        for res in results:
+            self.assertEqual(res.returncode, 0, res.stderr or res.stdout)
+            payload = json.loads(res.stdout)
+            self.assertTrue(payload["ok"])
+            self.assertEqual(payload["verdict"], "COMPLETED")
+
+        state = json.loads((self.proj / ".dev" / "tasks" / "par-task" / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["implement_runs"], 3)
+        self.assertEqual(set(state["shards"].keys()), {"api", "ui", "tests"})
+        # Each shard gets a distinct output file and distinct thread_id
+        ui_thread = state["threads"]["implement:ui"]
+        api_thread = state["threads"]["implement:api"]
+        self.assertNotEqual(ui_thread, api_thread)
+        self.assertTrue((self.proj / ".dev" / "tasks" / "par-task" / "implement-shard-ui-run-1.md").is_file())
+        self.assertTrue((self.proj / ".dev" / "tasks" / "par-task" / "implement-shard-api-run-1.md").is_file())
+
+        # Single review round requests changes -> concurrent rework of 2 shards counts as 1 rework wave
+        rev1 = run_py(
+            DISPATCH_SCRIPT,
+            "run",
+            "--task-id",
+            "par-task",
+            "--role",
+            "review",
+            "--prompt",
+            "Audit combined diff",
+            cwd=self.proj,
+            env={**env_sol, "MOCK_CODEX_REPLY": "Fix UI & API.\nVERDICT: CHANGES_REQUESTED"},
+        )
+        self.assertEqual(rev1.returncode, 0)
+
+        def rework_shard(s_name: str) -> subprocess.CompletedProcess:
+            return run_py(
+                DISPATCH_SCRIPT,
+                "run",
+                "--task-id",
+                "par-task",
+                "--role",
+                "implement",
+                "--shard",
+                s_name,
+                "--resume",
+                "--prompt",
+                f"Rework {s_name}",
+                cwd=self.proj,
+                env=env_sol,
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            rw_results = list(pool.map(rework_shard, ["ui", "api"]))
+
+        for rw in rw_results:
+            self.assertEqual(rw.returncode, 0, rw.stderr or rw.stdout)
+
+        state_after = json.loads((self.proj / ".dev" / "tasks" / "par-task" / "state.json").read_text(encoding="utf-8"))
+        # 2 shards fixed in parallel during review round 1 must count as 1 rework wave, NOT 2!
+        self.assertEqual(state_after["rework_count"], 1)
+        # Verify --shard ui --resume resumed ui_thread specifically
+        ui_rework_hist = [
+            h for h in state_after["history"] if h.get("shard") == "ui" and h.get("resumed_from") is not None
+        ]
+        self.assertEqual(len(ui_rework_hist), 1)
+        self.assertEqual(ui_rework_hist[0]["resumed_from"], ui_thread)
 
 
 if __name__ == "__main__":

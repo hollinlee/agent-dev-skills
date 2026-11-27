@@ -1,61 +1,60 @@
 ---
 name: dev-plan
 description: >-
-  Explore the codebase against the Project Asset Registry, draft a bounded Change Contract
-  with mandatory reuse and dead-code cleanup targets, run an independent Astra design critique
-  via dev-delegate, and align with the human before any code is written. Use at the start of
-  any feature, refactor, or non-trivial bug fix.
+  结合项目资产登记表（Project Registry）与 DESIGN.md 对代码库进行只读探索，起草带强制复用项与死代码清理目标的
+  有界变更契约（plan.md），通过 dev-delegate 调用独立模型 Astra 挑刺评审，并在写任何业务代码前提交人类拍板（人类门禁 1）。
+  凡启动新功能开发、重构、界面改版或非琐碎缺陷修复时首先调用。
 ---
 
-# `dev-plan` — Asset-Aware Exploration, Contract Planning & Astra Critique
+# `dev-plan` —— 资产感知探索、变更契约规划与 Astra 独立挑刺
 
-`dev-plan` runs in the primary **Gemini Carbon** session. It combines read-only repository exploration, contract drafting, independent **GPT Astra** design critique, and **Human Gate 1** approval into one disciplined flow. **Do not modify any source files during `dev-plan`.**
+`dev-plan` 运行在主控 **Gemini Carbon** 会话中，将「代码库只读摸底 → 起草受控变更契约 → 独立 **GPT Astra** 架构挑刺 → **人类门禁 1** 拍板」收敛为一条严谨流水线。**在 `dev-plan` 阶段严禁修改任何业务源码。**
 
-## Workflow Steps
+## 执行步骤
 
-### Step 1: Initialize Ephemeral Task Workspace & Load Asset Registry
-Scaffold `.dev/tasks/<task-id>/` (automatically ensuring `.dev/` is ignored by Git) and inspect registered project assets:
+### 第一步：初始化临时任务空间并读取项目资产登记表
+初始化 `.dev/tasks/<task-id>/` 草稿目录（自动确保 `.dev/` 已加入 `.gitignore`），并加载项目已登记的全局资产：
 
 ```bash
-python3 skills/dev-plan/scripts/init_task.py --task-id <task-id> --title "<short title>"
+python3 skills/dev-plan/scripts/init_task.py --task-id <task-id> --title "<任务简短标题>"
 ```
-*(Adjust `skills/...` to `.agents/skills/...` when installed in a target project. If `.agents/project-registry.yaml` does not exist yet, run `dev-govern` `init` first.)*
+*（当安装在目标业务仓库 `.agents/skills/` 下时，将路径相应调整为 `.agents/skills/...`。若业务仓库尚不存在 `.agents/project-registry.yaml`，请先执行 `dev-govern` 的 `init` 初始化资产档案。）*
 
-### Step 2: Built-in Read-Only Exploration (`explore.md`)
-Before proposing a solution, perform a read-only investigation and record concise findings in `.dev/tasks/<task-id>/explore.md`:
-1. **Asset Registry Match**: Identify exact **style token files**, **central config schemas**, and **shared utilities/components** in `.agents/project-registry.yaml` that apply to this request. Never allow ad-hoc inline styles or hardcoded constants when a central source exists.
-2. **Call-Chain & Impact Map**: Trace entry points, callers, and data flow for the affected feature.
-3. **Deprecation & Dead-Code Candidates**: List every legacy helper, old CSS/style rule, unused export, or superseded config key that will become obsolete once the new change lands.
-4. **Fast Validation Discovery**: Confirm exact lightweight commands (`lint`, `typecheck`, single-file unit test) that run in seconds during implementation.
+### 第二步：内置资产感知型只读探索（写入 `explore.md`）
+在构思具体改法之前，先对受影响模块做只读调查，并将关键事实精炼记录到 `.dev/tasks/<task-id>/explore.md`：
+1. **匹配可复用资产与 UI 规范**：对照 `.agents/project-registry.yaml` 找出本次必须复用的**全局样式 Token 文件（`style_tokens`）**、**配置中心（`config_centers`）**与**公共组件/工具函数（`shared_modules`）**。若涉及前端界面变更，同步检查 `DESIGN.md` 并激活 `dev-ui`（确认是否需要先做 3 方向视觉探索或对齐现有样式 Token），严禁另起炉灶写内联样式或魔法常量。
+2. **调用链与影响面摸底**：梳理目标功能的入口、上下游调用方与数据流向。
+3. **待淘汰旧代码与清理清单**：列出新方案落地后将被替代的旧函数、废弃 CSS 规则、无用导出或过期配置项，防止新旧代码并存腐化。
+4. **快速校验命令确认**：核实编码期间可在数秒内跑完的轻量级检查命令（如 `lint`、`typecheck`、单文件单测）。
 
-### Step 3: Draft the Change Contract (`plan.md`)
-Populate `.dev/tasks/<task-id>/plan.md` following [plan.template.md](./references/plan.template.md).
-- **YAML Frontmatter (Machine-Checked by `dev-review`)**:
-  - `allowed_files`: Exact file paths or narrow globs Sol is permitted to create/modify. (Never include unwhitelisted `.md` files unless updating an existing entry in `docs_whitelist`.)
-  - `must_reuse`: Concrete `path#symbol_or_token` entries Sol must import/consume.
-  - `cleanup_targets`: Files (`file: path`) or symbols/patterns (`symbol: path::Identifier`) that MUST be deleted as part of this task, or `[]` if strictly additive.
-  - `fast_checks`: Lightweight commands Sol is allowed to run mid-coding.
-- **Human-Readable Body**: Focus on **external behavior changes**, **architectural trade-offs**, **reuse/config mapping**, and **explicit out-of-scope boundaries**—never dump hundreds of lines of implementation code into `plan.md`.
+### 第三步：起草有界变更契约（写入 `plan.md`）
+按照 [plan.template.md](./references/plan.template.md) 模板填写 `.dev/tasks/<task-id>/plan.md`：
+- **YAML Frontmatter（后续由 `dev-review` 脚本做确定性校验）**：
+  - `allowed_files`：允许实现模型 Sol 新建或修改的精确文件路径或窄匹配模式。（严禁包含未列入 `docs_whitelist` 的 `.md` 文档。）
+  - `must_reuse`：强制要求 Sol 导入或消费的具体资产（格式如 `path#symbol_or_token`）。
+  - `cleanup_targets`：本次变更**必须同步删除**的废弃文件（`file:路径`）或废弃符号/片段（`symbol:路径::标识符`）；纯增量需求填 `[]`。
+  - `fast_checks`：允许 Sol 在编码中途执行的快速本地校验命令。
+- **方案正文（面向人类阅读）**：聚焦讲清**外部行为变化**、**核心架构权衡**、**全局配置/样式复用映射**以及**明确不做的边界（Out of Scope）**——严禁往 `plan.md` 里倾倒几百行实现伪代码。
 
-### Step 4: Independent Design Critique by Astra (`readonly`)
-Dispatch the draft `plan.md` to **GPT Astra** in a clean, read-only sandbox:
+### 第四步：调度 Astra 进行独立只读挑刺（`readonly`）
+将起草好的 `plan.md` 派发给运行在操作系统只读沙箱中的 **GPT Astra** 进行独立审视：
 
 ```bash
 python3 skills/dev-delegate/scripts/codex_dispatch.py run \
   --task-id <task-id> \
   --role critique \
-  --prompt "Review .dev/tasks/<task-id>/explore.md and .dev/tasks/<task-id>/plan.md."
+  --prompt "审阅 .dev/tasks/<task-id>/explore.md 与 .dev/tasks/<task-id>/plan.md，重点检查资产复用、死代码清理完整性与边界风险。"
 ```
 
-- **`VERDICT: FUNDAMENTAL_DISAGREEMENT` (`escalate_to_human: true`)**: Stop immediately and present Carbon's design alongside Astra's alternative with pros/cons so the user can choose.
-- **`VERDICT: REVISE`**: Update `.dev/tasks/<task-id>/plan.md` to incorporate valid reuse, scope, or edge-case improvements (at most 1 revision pass before presenting to the human).
-- **`VERDICT: APPROVED`**: Proceed to Human Gate 1.
+- **`VERDICT: FUNDAMENTAL_DISAGREEMENT`（`escalate_to_human: true`）**：立即停止自动修订，将主控 Carbon 的方案与 Astra 的替代方案及各自利弊并列呈报给用户裁决。
+- **`VERDICT: REVISE`**：吸收合理的复用补充、清理遗漏或边界修正并更新 `plan.md`（提交人类拍板前最多自动修订 1 轮）。
+- **`VERDICT: APPROVED`**：进入人类门禁 1。
 
-### Step 5: Human Gate 1 (Approval Before Coding)
-Present a crisp, readable briefing to the user:
-1. Core design & behavior change summary
-2. Reused config/style/shared assets & scheduled dead-code cleanups
-3. Key adjustments made from Astra's critique (if any)
-4. Allowed file scope
+### 第五步：人类门禁 1（编码前拍板确认）
+向用户输出简明易读的方案汇报：
+1. 核心改动目标与外部行为变化摘要
+2. 复用的全局配置 / 样式 Token / 公共组件，以及计划同步清除的死代码
+3. 根据 Astra 挑刺意见所做的关键调整（如有）
+4. 允许改动的文件范围（`allowed_files`），以及是否可拆分为互不重叠的并行分片（`--shard`）交由多个 Sol 并发实现
 
-**Wait for explicit human confirmation** before invoking `dev-delegate` (`--role implement`).
+**必须等待用户明确确认同意后**，才允许调用 `dev-delegate`（`--role implement`）启动代码实现。

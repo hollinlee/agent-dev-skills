@@ -1,10 +1,11 @@
-# Project Agent Guidelines
+# 项目 Agent 协作守则
 
-This repository uses structured multi-agent workflows (`dev-plan` -> `dev-delegate` -> `dev-review` -> `dev-govern`).
+本仓库采用多模型协同与契约门禁工作流（`dev-plan` -> `dev-ui` -> `dev-delegate` -> `dev-review` -> `dev-govern`）。
 
-## Core Invariants
+## 核心铁律
 
-1. **Single Source of Truth**: Before planning or editing code, read `.agents/project-registry.yaml` for canonical style tokens, central config modules, and shared utilities. Never hardcode colors, magic constants, or duplicate existing helpers.
-2. **Zero Dead-Code Residue**: Every replacement or refactor must declare superseded files/symbols in `cleanup_targets` and delete them in the same change.
-3. **Zero Markdown Sprawl**: Ephemeral exploration, plans, and reviews belong strictly in `.dev/tasks/<task-id>/` (gitignored and deleted on acceptance). Permanent Markdown files are restricted to `docs_whitelist` in `.agents/project-registry.yaml`—update existing docs in-place rather than creating new `.md` files.
-4. **Bounded Validation**: Run only fast targeted checks (`lint`, `typecheck`, unit tests) mid-implementation; reserve heavy full-repo suites for final verification.
+1. **单一真相源复用**：规划或改代码前，必须先读 `.agents/project-registry.yaml`（涉及前端界面时同步读 `DESIGN.md`），严格复用既有的样式 Token、全局配置与公共组件，严禁硬编码色值、常量或重复造轮子。
+2. **拒绝“AI 味”界面**：前端开发严禁添加无意义的顶部胶囊小标签（Eyebrow Badge）、严禁写复述界面的说明书式副标题、严禁圆角框套圆角框、严禁编造虚假占位指标。
+3. **零死代码残留**：任何重构或逻辑替换必须在 `cleanup_targets` 中声明被替代的旧文件/旧符号，并在同一次变更中彻底删除。
+4. **零野生文档泛滥**：探索、方案、评审及 UI 探索对比稿一律放在 `.dev/tasks/<task-id>/`（已被 Git 忽略，验收后自动清理）。正式 Markdown 文档严格受限于 `docs_whitelist`，只准原地更新，禁止擅自新建 `.md`。
+5. **轻量按需校验**：编码中途仅运行秒级定向检查（`lint`、`typecheck`、单文件测试），全量重型测试留到最终验收阶段执行。

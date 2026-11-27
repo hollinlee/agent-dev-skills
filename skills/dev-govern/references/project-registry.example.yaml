@@ -1,19 +1,19 @@
 # .agents/project-registry.yaml
-# Single source of truth for reusable project assets, canonical documentation whitelist,
-# and anti-hardcode rules. Read by `dev-plan`, `dev-review`, and `dev-govern`.
+# 项目可复用资产、正式文档白名单与反硬编码规则的唯一登记中心。
+# 由 `dev-plan`、`dev-ui`、`dev-review` 与 `dev-govern` 共同读取与校验。
 
 assets:
   style_tokens:
-    # Register global CSS variables, Tailwind theme configs, or design token files here.
-    # Example: "src/styles/tokens.css"
+    # 登记全局 CSS 变量、Tailwind 主题配置或 Design Token 文件路径
+    # 示例: "src/styles/tokens.css"
     []
   config_centers:
-    # Register central runtime/env configuration modules here (never hardcode URLs/limits inline).
-    # Example: "src/config/index.ts"
+    # 登记集中管理环境变量、接口地址与全局阈值的配置模块路径（严禁在业务代码中硬编码）
+    # 示例: "src/config/index.ts"
     []
   shared_modules:
-    # Register shared UI components, hooks, and utility directories/files here.
-    # Example: "src/components/ui/*"
+    # 登记公共 UI 组件库、通用 Hooks 与共享工具函数目录/文件通配符
+    # 示例: "src/components/ui/*"
     []
 
 docs_whitelist:

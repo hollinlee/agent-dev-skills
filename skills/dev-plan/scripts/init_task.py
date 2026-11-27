@@ -68,16 +68,16 @@ def main() -> int:
     explore_file = task_dir / "explore.md"
     if not explore_file.exists():
         explore_file.write_text(
-            f"# Explore: {title}\n\n"
-            "## 1. Matched Project Registry Assets\n"
-            "- **Style Tokens**: \n"
-            "- **Config Centers**: \n"
-            "- **Shared Modules / Utilities**: \n\n"
-            "## 2. Call-Chain & Affected Files\n"
+            f"# 代码库摸底：{title}\n\n"
+            "## 1. 匹配的项目登记资产（Project Registry & DESIGN.md）\n"
+            "- **样式 Token / DESIGN.md**：\n"
+            "- **全局配置中心**：\n"
+            "- **可复用公共模块 / 组件**：\n\n"
+            "## 2. 调用链与受影响文件范围\n"
             "- \n\n"
-            "## 3. Superseded Code / Cleanup Candidates\n"
+            "## 3. 待淘汰旧逻辑 / 死代码清理候选\n"
             "- \n\n"
-            "## 4. Fast Local Checks\n"
+            "## 4. 快速本地校验命令（Fast Checks）\n"
             "- \n",
             encoding="utf-8",
         )
