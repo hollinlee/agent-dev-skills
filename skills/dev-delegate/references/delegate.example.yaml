@@ -1,29 +1,38 @@
 # .agents/delegate.yaml
-# 将逻辑角色（astra 负责挑刺与审查、sol 负责编码实现）映射到本机 codex-cli 的 Profile 或具体模型。
-# 提示：推荐按新版 codex-cli 规范创建独立的 ~/.codex/astra.config.toml 与 ~/.codex/sol.config.toml 文件
+# Superagent（当前对话模型）通过 codex-cli 调度外部 Worker 模型池的路由配置。
+# 提示：按新版 codex-cli 规范在 ~/.codex/ 下创建独立的 <name>.config.toml 覆盖层文件
 # （调用时通过 `--profile` 自动叠加到 ~/.codex/config.toml 之上），或直接在下方填写 `model` 名称。
+# 你可以在 `agents:` 中自由增删自定义 Worker，并在 `roles:` 中按需绑定。
 
 codex_bin: "codex"
 timeout_seconds: 900
 max_rework_rounds: 2
 
 agents:
+  # 默认示例 Worker：高推理强度只读分析/审查模型（可按你的模型习惯重命名或新增）
   astra:
     profile: "astra"      # 传递为 `codex exec --profile astra`（留空 "" 则不传）
     model: ""             # 可选覆盖：传递为 `codex exec --model <model>`
     extra_args: []        # 可选附加参数，例如 ["-c", "model_reasoning_effort=\"high\""]
+  # 默认示例 Worker：均衡型代码实现模型
   sol:
     profile: "sol"        # 传递为 `codex exec --profile sol`（推荐在 sol.config.toml 中设 model_reasoning_effort = "medium"）
     model: ""             # 可选覆盖：传递为 `codex exec --model <model>`
     extra_args: []        # 若未用独立 profile，可在此设 ["-c", "model_reasoning_effort=\"medium\""]
 
 roles:
-  critique:
+  explore:                # 只读代码库调研、调用链摸底、Bug 定位（省主会话上下文）
     agent: "astra"
     sandbox: "read-only"
-  implement:
+  critique:               # 方案契约（plan.md）独立挑刺
+    agent: "astra"
+    sandbox: "read-only"
+  implement:              # 按已批准 plan.md 受控写代码与清理死代码
     agent: "sol"
     sandbox: "workspace-write"
-  review:
+  quick:                  # 轻量有界直派（小修小补 / 局部 Bug 修复，无须走完整 dev-plan）
+    agent: "sol"
+    sandbox: "workspace-write"
+  review:                 # 独立只读 Code Review
     agent: "astra"
     sandbox: "read-only"

@@ -8,7 +8,7 @@ description: >-
 
 # `dev-ui` —— 高级感 UI 设计、多方向探索与去“AI 味”规范
 
-`dev-ui` 是 `agent-dev-skills` 中的**视觉审美判断与全局风格统一层**（设计理念参考 [oil-oil/oil-ui](https://github.com/oil-oil/oil-ui)）。核心职责是阻止大模型（尤其是编码阶段的 GPT / Sol）吐出套路化的廉价“AI 界面”，同时确保跨页面、跨组件的视觉语言高度统一。
+`dev-ui` 是 `agent-dev-skills` 中的**视觉审美判断与全局风格统一层**（设计理念参考 [oil-oil/oil-ui](https://github.com/oil-oil/oil-ui)）。核心职责是由 Superagent 制定视觉北极星与 `DESIGN.md` 宪法，阻止编码阶段的外部 Worker 模型吐出套路化的廉价“AI 界面”，同时确保跨页面、跨组件的视觉语言高度统一。
 
 在起草前端方案或编写界面代码前，必须先阅读 [anti-ai-slop.md](./references/anti-ai-slop.md)（去 AI 味解剖指南）与 [design-directions.md](./references/design-directions.md)（高质感方向与排版手册）。
 
@@ -86,6 +86,6 @@ description: >-
 ## 与多模型开发流水线的协同关系
 
 - **`dev-plan`（规划阶段）**：将 `DESIGN.md` 与 `style_tokens` 列入 `must_reuse`，在 `plan.md` 中明确视觉北极星与去 AI 味约束。
-- **`dev-delegate`（Sol 实现阶段）**：调度器会自动向 Sol 注入去 AI 味硬约束，要求其严格遵守 `DESIGN.md` 与四大铁律。
-- **`dev-review`（审查阶段）**：与 `verify_gate.py` 同步运行 `ui_audit.py`，随后由 Astra 在只读沙箱中审查样式复用与视觉减法完成度。
-- **`dev-govern`（验收收尾）**：`govern.py finish` 自动清除 `.dev/tasks/<task-id>/ui-explorer/` 对比草稿，仅保留正式的 `DESIGN.md` 与注册的样式资产。
+- **`dev-delegate`（Worker 实现阶段）**：调度器会自动向 `implement` / `quick` 编码 Worker 注入去 AI 味硬约束，要求其严格遵守 `DESIGN.md` 与四大铁律（3 方向探索稿也可按 `--shard` 并发派发生成）。
+- **`dev-review`（审查阶段）**：与 `verify_gate.py` 同步运行 `ui_audit.py`，随后由独立只读评审 Worker 审查样式复用与视觉减法完成度。
+- **`dev-govern`（验收收尾）**：代码验收后先通过 `govern.py sync-check` 核对 `DESIGN.md` 与 `style_tokens` 是否已同步最新视觉/Token 改动，再经 `govern.py finish --docs-synced`（或 `--no-doc-impact`）门禁校验后自动清除 `.dev/tasks/<task-id>/ui-explorer/` 对比草稿，仅保留正式的 `DESIGN.md` 与注册的样式资产。

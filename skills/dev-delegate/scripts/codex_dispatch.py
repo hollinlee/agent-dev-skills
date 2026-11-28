@@ -30,8 +30,10 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "sol": {"profile": "sol", "model": "", "extra_args": []},
     },
     "roles": {
+        "explore": {"agent": "astra", "sandbox": "read-only"},
         "critique": {"agent": "astra", "sandbox": "read-only"},
         "implement": {"agent": "sol", "sandbox": "workspace-write"},
+        "quick": {"agent": "sol", "sandbox": "workspace-write"},
         "review": {"agent": "astra", "sandbox": "read-only"},
     },
 }
@@ -324,7 +326,9 @@ def load_task_state(task_dir: Path, task_id: str) -> Dict[str, Any]:
     return {
         "task_id": task_id,
         "created_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "explore_runs": 0,
         "implement_runs": 0,
+        "quick_runs": 0,
         "rework_count": 0,
         "rework_counted_for_review_round": 0,
         "review_round": 0,
@@ -351,26 +355,52 @@ def build_role_prompt(
     task_id: str,
     user_prompt: str,
     repo_root: Path,
+    agent_name: str = "worker",
     shard: Optional[str] = None,
     shard_files: Optional[List[str]] = None,
+    allowed_files: Optional[List[str]] = None,
 ) -> str:
     task_rel = f".dev/tasks/{task_id}"
+    agent_tag = agent_name.upper()
     registry_note = (
-        "请先阅读 `.agents/project-registry.yaml`（若涉及前端/UI 文件，同步阅读 `DESIGN.md`），"
-        "核实本项目的全局样式 Token、配置中心、公共模块与正式文档白名单。请使用中文输出简明评审/执行说明。"
+        "请先阅读 `.agents/project-registry.yaml`（如存在；若涉及前端/UI 文件，同步阅读 `DESIGN.md`），"
+        "核实本项目的全局样式 Token、配置中心、公共模块与正式文档白名单。请使用中文输出简明、结构化的执行/调研说明。"
     )
     shard_clause = ""
-    if role == "implement" and shard:
+    if role in ("implement", "quick") and shard:
         files_desc = ", ".join(f"`{p}`" for p in (shard_files or [])) or "派发指令中指定的本分片专属文件"
         shard_clause = (
             f"\n[并行分片隔离契约 —— 当前分片：`{shard}`]\n"
-            f"- 当前有多个 Sol 分片在同一工作区并发执行。你**只允许**新建或修改本分片专属文件范围：{files_desc}。\n"
+            f"- 当前有多个 Worker 分片在同一工作区并发执行。你**只允许**新建或修改本分片专属文件范围：{files_desc}。\n"
             "- **严禁**触碰其他分片负责的文件或未分配给本分片的公共入口文件；若发现必须修改分片外文件，立即停机并输出 `STATUS: BLOCKED_SCOPE_BREACH`。\n"
             "- 编码期间优先针对本分片目标文件运行单文件校验，避免执行会锁死全局构建目录的重型命令。\n"
         )
-    if role == "critique":
+    elif role == "explore" and shard:
+        focus_desc = ", ".join(f"`{p}`" for p in (shard_files or [])) or "派发指令中指定的目标模块"
+        shard_clause = (
+            f"\n[并行只读调研分片 —— 当前分片：`{shard}`]\n"
+            f"- 请聚焦调研范围：{focus_desc}，输出高密度的事实清单（精确文件路径、关键符号、调用链与潜在风险），供 Superagent 汇总决策。\n"
+        )
+
+    if role == "explore":
         protocol = f"""
-[角色：ASTRA 独立架构挑刺 —— 只读沙箱]
+[角色：{agent_tag} 独立只读调研 —— 只读沙箱]
+任务草稿目录：`{task_rel}/`（仅作上下文参考，你处于只读沙箱，严禁修改任何文件）。
+{registry_note}{shard_clause}
+
+请作为 Superagent 的只读侦察 Worker 深入代码库调查，输出简洁、可直接用于决策的事实报告：
+1. **关键定位**：精确列出相关文件路径、核心函数/类/符号及行号范围。
+2. **复用资产与规范**：对照 `.agents/project-registry.yaml` / `DESIGN.md`，指出应复用的样式 Token、配置中心或公共组件。
+3. **调用链与根因/影响面**：梳理数据流、上下游调用方、边界条件及可能待清理的旧代码。
+4. **严禁修改任何文件**：只输出调研事实与明确建议。
+
+回复的最后一行必须单独且精确输出以下二者之一（请勿附加标点或额外字符）：
+STATUS: COMPLETED
+STATUS: BLOCKED_ERROR
+""".strip()
+    elif role == "critique":
+        protocol = f"""
+[角色：{agent_tag} 独立架构挑刺 —— 只读沙箱]
 任务草稿目录：`{task_rel}/`（待审契约：`{task_rel}/plan.md`）。
 {registry_note}
 
@@ -387,7 +417,7 @@ VERDICT: FUNDAMENTAL_DISAGREEMENT
 """.strip()
     elif role == "implement":
         protocol = f"""
-[角色：SOL 受控代码实现 —— 工作区写沙箱]
+[角色：{agent_tag} 受控代码实现 —— 工作区写沙箱]
 执行契约：`{task_rel}/plan.md`。
 {registry_note}{shard_clause}
 
@@ -404,15 +434,44 @@ STATUS: COMPLETED
 STATUS: BLOCKED_SCOPE_BREACH
 STATUS: BLOCKED_ERROR
 """.strip()
+    elif role == "quick":
+        scope_files = allowed_files or shard_files or []
+        if scope_files:
+            scope_rule = (
+                f"1. 严禁越界：本次轻量任务仅允许修改以下文件范围：{', '.join(f'`{p}`' for p in scope_files)}"
+                "（严禁新建未加白的 `.md` 文档）。若发现必须修改范围外文件，立即停止且不要触碰越界文件，说明原因并输出 `STATUS: BLOCKED_SCOPE_BREACH`。"
+            )
+        else:
+            scope_rule = (
+                "1. 最小改动面：仅修改完成本次指令所必需的最少文件，严禁顺手重构无关代码，严禁新建未加白的 `.md` 文档。"
+                "若发现任务演变为跨模块大改动或需要修改核心公共配置，立即停机上报 `STATUS: BLOCKED_SCOPE_BREACH` 交由 Superagent 升级为 `dev-plan`。"
+            )
+        protocol = f"""
+[角色：{agent_tag} 轻量有界执行 —— 工作区写沙箱]
+任务记录目录：`{task_rel}/`（轻量直派模式，无须完整 `plan.md`）。
+{registry_note}{shard_clause}
+
+强制执行铁律：
+{scope_rule}
+2. 复用优先：优先复用 `.agents/project-registry.yaml` 中已登记的样式 Token、配置中心与公共模块，严禁硬编码裸色值或魔法常量。
+3. 顺手清零：若替换了旧函数或旧样式，同步清理不再被引用的死代码。
+4. 前端去“AI 味”铁律（涉及 UI 时）：严格遵循 `DESIGN.md` —— 严禁无意义顶部胶囊小标签、说明书式废话副标题、圆角框套圆角框、无来由默认紫蓝渐变及假占位数据。
+5. 轻量自验：修改后仅运行与改动直接相关的秒级检查（lint / typecheck / 定向单测），汇报改了哪些文件及校验结果。
+
+回复的最后一行必须单独且精确输出以下三者之一（请勿附加标点或额外字符）：
+STATUS: COMPLETED
+STATUS: BLOCKED_SCOPE_BREACH
+STATUS: BLOCKED_ERROR
+""".strip()
     elif role == "review":
         protocol = f"""
-[角色：ASTRA 独立代码审查 —— 只读沙箱]
-执行契约：`{task_rel}/plan.md`。
+[角色：{agent_tag} 独立代码审查 —— 只读沙箱]
+执行契约：`{task_rel}/plan.md`（若为轻量任务无 `plan.md`，则对照本次派发指令与 `.agents/project-registry.yaml`）。
 {registry_note}
 
 请在全新、审慎的上下文中核查当前工作区改动（`git status` 与 `git diff HEAD`）：
-1. 契约一致性：代码是否准确兑现了目标行为、`must_reuse` 复用项及 `allowed_files` 边界？
-2. 反熵增与 UI 质感审查：是否存在绕过 Token 的硬编码色值/配置？是否残留了未删净的 `cleanup_targets` 死代码？若涉及前端 UI，是否混入了“AI 味”反模式（顶部无意义小标签、说明书式废话副标题、圆角框套圆角框、默认紫蓝渐变、假占位指标）？
+1. 契约一致性：代码是否准确兑现了目标行为、`must_reuse` 复用项及文件修改边界？
+2. 反熵增与 UI 质感审查：是否存在绕过 Token 的硬编码色值/配置？是否残留了未删净的死代码？若涉及前端 UI，是否混入了“AI 味”反模式（顶部无意义小标签、说明书式废话副标题、圆角框套圆角框、默认紫蓝渐变、假占位指标）？
 3. 正确性与边界：检查异常处理、状态回归风险、类型安全与测试覆盖。
 4. 严禁修改任何文件；如需打回修改，请列出精确到 `文件:行号` 的具体问题。
 
@@ -512,12 +571,20 @@ def extract_verdict(text: str) -> Optional[str]:
 
 
 def artifact_filename(role: str, run_seq: int, shard: Optional[str] = None) -> str:
+    if role == "explore":
+        if shard:
+            return f"explore-shard-{shard}-run-{run_seq}.md"
+        return f"explore-run-{run_seq}.md"
     if role == "critique":
         return f"critique-round-{run_seq}.md"
     if role == "implement":
         if shard:
             return f"implement-shard-{shard}-run-{run_seq}.md"
         return f"implement-run-{run_seq}.md"
+    if role == "quick":
+        if shard:
+            return f"quick-shard-{shard}-run-{run_seq}.md"
+        return f"quick-run-{run_seq}.md"
     if role == "review":
         return f"review-round-{run_seq}.md"
     return f"{role}-{run_seq}.md"
@@ -536,15 +603,27 @@ def _parse_shard_files(raw_list: Optional[List[str]]) -> List[str]:
 
 
 def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
-    if not SAFE_TASK_ID_RE.match(args.task_id):
-        print(json.dumps({"ok": False, "error": f"Invalid task_id '{args.task_id}'."}), file=sys.stderr)
+    task_id = (args.task_id or "").strip()
+    if not task_id:
+        if args.role in ("explore", "quick"):
+            task_id = f"{args.role}-{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d-%H%M%S')}"
+        else:
+            print(
+                json.dumps({"ok": False, "error": f"--task-id is required for --role {args.role}."}),
+                file=sys.stderr,
+            )
+            return 2
+    if not SAFE_TASK_ID_RE.match(task_id):
+        print(json.dumps({"ok": False, "error": f"Invalid task_id '{task_id}'."}), file=sys.stderr)
         return 2
 
     shard: Optional[str] = args.shard.strip() if getattr(args, "shard", None) else None
     if shard:
-        if args.role != "implement":
+        if args.role not in ("implement", "quick", "explore"):
             print(
-                json.dumps({"ok": False, "error": "--shard is only supported with --role implement."}),
+                json.dumps(
+                    {"ok": False, "error": "--shard is only supported with --role implement, quick, or explore."}
+                ),
                 file=sys.stderr,
             )
             return 2
@@ -552,6 +631,7 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
             print(json.dumps({"ok": False, "error": f"Invalid shard name '{shard}'."}), file=sys.stderr)
             return 2
     shard_files = _parse_shard_files(getattr(args, "shard_files", None))
+    allowed_files = _parse_shard_files(getattr(args, "allowed_files", None))
 
     cfg, _ = load_delegate_config(repo_root)
     role_cfg = (cfg.get("roles") or {}).get(args.role)
@@ -559,16 +639,16 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
         print(json.dumps({"ok": False, "error": f"Unknown role '{args.role}'."}), file=sys.stderr)
         return 2
 
-    agent_name = args.agent or role_cfg.get("agent")
+    agent_name = str(args.agent or role_cfg.get("agent") or "worker")
     agent_cfg = dict((cfg.get("agents") or {}).get(agent_name) or {})
     if args.profile is not None:
         agent_cfg["profile"] = args.profile
     if args.model is not None:
         agent_cfg["model"] = args.model
 
-    sandbox = str(role_cfg.get("sandbox") or ("workspace-write" if args.role == "implement" else "read-only"))
-    if args.role in ("critique", "review"):
-        sandbox = "read-only"  # Hard safety invariant: Astra never writes files.
+    sandbox = str(role_cfg.get("sandbox") or ("workspace-write" if args.role in ("implement", "quick") else "read-only"))
+    if args.role in ("explore", "critique", "review"):
+        sandbox = "read-only"  # Hard safety invariant: read-only roles never write files.
 
     user_prompt = args.prompt or ""
     if args.prompt_file:
@@ -592,18 +672,18 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
         )
         return 127
 
-    task_dir = repo_root / ".dev" / "tasks" / args.task_id
+    task_dir = repo_root / ".dev" / "tasks" / task_id
     logs_dir = task_dir / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
     max_rework = int(cfg.get("max_rework_rounds", 2))
-    thread_key = f"implement:{shard}" if (args.role == "implement" and shard) else args.role
+    thread_key = f"{args.role}:{shard}" if (args.role in ("implement", "quick", "explore") and shard) else args.role
 
     # Phase 1 (Locked): Circuit-breaker pre-check + atomic run-slot reservation
     resume_thread_id: Optional[str] = None
     with state_file_lock(task_dir):
-        state = load_task_state(task_dir, args.task_id)
+        state = load_task_state(task_dir, task_id)
         exhausted_rework = (
-            args.role == "implement"
+            args.role in ("implement", "quick")
             and state["last_review_verdict"] == "CHANGES_REQUESTED"
             and state["rework_count"] >= max_rework
             and int(state.get("rework_counted_for_review_round", 0)) < int(state.get("review_round", 0))
@@ -612,7 +692,7 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
         if exhausted_rework:
             reason = (
                 f"Circuit breaker tripped: rework_count ({state['rework_count']}) reached "
-                f"max_rework_rounds ({max_rework}) without passing Astra review."
+                f"max_rework_rounds ({max_rework}) without passing independent review."
             )
             state["escalated"] = True
             state["escalation_reason"] = reason
@@ -623,7 +703,7 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
                         "ok": False,
                         "escalate_to_human": True,
                         "escalation_reason": reason,
-                        "task_id": args.task_id,
+                        "task_id": task_id,
                         "role": args.role,
                         "shard": shard,
                         "rework_count": state["rework_count"],
@@ -634,17 +714,43 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
             )
             return 3
 
-        # Never use `resume` on read-only critique/review roles so `--sandbox read-only` is always explicitly enforced.
-        if args.resume and args.role == "implement":
+        # Never use `resume` on read-only explore/critique/review roles so `--sandbox read-only` is always explicitly enforced.
+        if args.resume and args.role in ("implement", "quick"):
             threads_map = state.get("threads") or {}
-            resume_thread_id = threads_map.get(thread_key) or (None if shard else threads_map.get("implement"))
+            resume_thread_id = threads_map.get(thread_key) or (None if shard else threads_map.get(args.role))
 
-        if args.role == "critique":
+        if args.role == "explore":
+            state["explore_runs"] = int(state.get("explore_runs", 0)) + 1
+            if shard:
+                shard_runs = state.setdefault("shard_runs", {})
+                shard_key = f"explore:{shard}"
+                run_seq = int(shard_runs.get(shard_key, 0)) + 1
+                shard_runs[shard_key] = run_seq
+            else:
+                run_seq = state["explore_runs"]
+        elif args.role == "critique":
             run_seq = int(state.get("critique_round", 0)) + 1
             state["critique_round"] = run_seq
         elif args.role == "review":
             run_seq = int(state.get("review_round", 0)) + 1
             state["review_round"] = run_seq
+        elif args.role == "quick":
+            has_prior_quick = int(state.get("quick_runs", 0)) > 0
+            if (
+                has_prior_quick
+                and state.get("last_review_verdict") == "CHANGES_REQUESTED"
+                and int(state.get("rework_counted_for_review_round", 0)) < int(state.get("review_round", 0))
+            ):
+                state["rework_count"] = int(state.get("rework_count", 0)) + 1
+                state["rework_counted_for_review_round"] = int(state.get("review_round", 0))
+            state["quick_runs"] = int(state.get("quick_runs", 0)) + 1
+            if shard:
+                shard_runs = state.setdefault("shard_runs", {})
+                shard_key = f"quick:{shard}"
+                run_seq = int(shard_runs.get(shard_key, 0)) + 1
+                shard_runs[shard_key] = run_seq
+            else:
+                run_seq = state["quick_runs"]
         else:
             has_prior_impl = int(state.get("implement_runs", 0)) > 0
             if (
@@ -672,11 +778,13 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
 
     full_prompt = build_role_prompt(
         args.role,
-        args.task_id,
+        task_id,
         user_prompt,
         repo_root,
+        agent_name=agent_name,
         shard=shard,
         shard_files=shard_files,
+        allowed_files=allowed_files,
     )
     cmd = build_codex_command(
         codex_bin=resolved_bin,
@@ -707,7 +815,7 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
                     "error": f"Codex execution timed out after {timeout_sec}s.",
                     "role": args.role,
                     "shard": shard,
-                    "task_id": args.task_id,
+                    "task_id": task_id,
                 },
                 indent=2,
                 ensure_ascii=False,
@@ -728,13 +836,15 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
 
     # Phase 2 (Locked): Reload latest state.json and merge completion record without clobbering sibling shards
     with state_file_lock(task_dir):
-        state = load_task_state(task_dir, args.task_id)
+        state = load_task_state(task_dir, task_id)
         if thread_id:
             state.setdefault("threads", {})[thread_key] = thread_id
         if args.role == "review":
             state["last_review_verdict"] = verdict
         if shard:
-            state.setdefault("shards", {})[shard] = {
+            shard_record_key = shard if args.role == "implement" else f"{args.role}:{shard}"
+            state.setdefault("shards", {})[shard_record_key] = {
+                "role": args.role,
                 "last_verdict": verdict,
                 "thread_id": thread_id,
                 "shard_files": shard_files,
@@ -746,14 +856,17 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
         escalation_reason: Optional[str] = None
         if verdict == "FUNDAMENTAL_DISAGREEMENT":
             escalate = True
-            escalation_reason = "Astra reported FUNDAMENTAL_DISAGREEMENT on the architectural plan."
+            escalation_reason = f"Worker '{agent_name}' reported FUNDAMENTAL_DISAGREEMENT on the architectural plan."
         elif verdict == "BLOCKED_SCOPE_BREACH":
             escalate = True
             shard_tag = f" (shard '{shard}')" if shard else ""
-            escalation_reason = f"Sol{shard_tag} halted due to BLOCKED_SCOPE_BREACH (requires changes outside allowed scope)."
+            escalation_reason = (
+                f"Worker '{agent_name}'{shard_tag} halted due to BLOCKED_SCOPE_BREACH "
+                "(requires changes outside allowed scope)."
+            )
         elif verdict == "ESCALATE_TO_HUMAN":
             escalate = True
-            escalation_reason = "Astra requested immediate human escalation during code review."
+            escalation_reason = f"Worker '{agent_name}' requested immediate human escalation during code review."
         elif (
             args.role == "review"
             and verdict == "CHANGES_REQUESTED"
@@ -778,6 +891,7 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
                 "role": args.role,
                 "shard": shard,
                 "shard_files": shard_files,
+                "allowed_files": allowed_files,
                 "agent": agent_name,
                 "sandbox": sandbox,
                 "resumed_from": resume_thread_id,
@@ -796,7 +910,7 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
     result = {
         "ok": proc.returncode == 0,
         "exit_code": proc.returncode,
-        "task_id": args.task_id,
+        "task_id": task_id,
         "role": args.role,
         "shard": shard,
         "agent": agent_name,
@@ -829,28 +943,40 @@ def cmd_status(args: argparse.Namespace, repo_root: Path) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Dispatch Astra/Sol roles via codex-cli.")
+    parser = argparse.ArgumentParser(description="Superagent worker dispatcher via codex-cli.")
     parser.add_argument("--repo-root", help="Override repository root path.")
     sub = parser.add_subparsers(dest="subcommand", required=True)
 
     sub.add_parser("doctor", help="Verify codex-cli installation, profiles, and delegate config.")
 
-    run_p = sub.add_parser("run", help="Execute a role via codex exec.")
-    run_p.add_argument("--task-id", required=True, help="Task slug under .dev/tasks/<task-id>/.")
-    run_p.add_argument("--role", required=True, choices=["critique", "implement", "review"])
+    run_p = sub.add_parser("run", help="Execute a worker role via codex exec.")
+    run_p.add_argument(
+        "--task-id",
+        help="Task slug under .dev/tasks/<task-id>/ (required for critique/implement/review; auto-generated if omitted for explore/quick).",
+    )
+    run_p.add_argument("--role", required=True, choices=["explore", "critique", "implement", "quick", "review"])
     run_p.add_argument("--prompt", help="Task prompt text.")
     run_p.add_argument("--prompt-file", help="Read task prompt text from file.")
     run_p.add_argument(
+        "--allowed-files",
+        action="append",
+        help="Comma-separated or repeated allowed file paths/globs for --role quick.",
+    )
+    run_p.add_argument(
         "--shard",
-        help="Optional parallel shard name (for --role implement), isolating output files and thread_id.",
+        help="Optional parallel shard name (for --role implement, quick, or explore), isolating output files and thread_id.",
     )
     run_p.add_argument(
         "--shard-files",
         action="append",
-        help="Comma-separated or repeated subset of allowed_files owned exclusively by this shard.",
+        help="Comma-separated or repeated subset of files owned exclusively by this shard.",
     )
-    run_p.add_argument("--resume", action="store_true", help="Resume previous implement thread (or shard thread) for this task.")
-    run_p.add_argument("--agent", help="Override logical agent name (astra or sol).")
+    run_p.add_argument(
+        "--resume",
+        action="store_true",
+        help="Resume previous implement/quick thread (or shard thread) for this task.",
+    )
+    run_p.add_argument("--agent", help="Override logical worker name from delegate.yaml (e.g. astra, sol, or custom).")
     run_p.add_argument("--profile", help="Override codex --profile.")
     run_p.add_argument("--model", help="Override codex --model.")
     run_p.add_argument("--timeout", type=int, help="Timeout in seconds.")

@@ -126,14 +126,157 @@ if out_path:
         self.assertEqual(bad_data["issues"][0]["type"], "UNWHITELISTED_MARKDOWN")
         (self.proj / "RANDOM_NOTES.md").unlink()
 
-        # 4. Scaffold task via init_task.py, then finish via govern.py -> drafts deleted
+        # 4. Scaffold task via init_task.py; finish WITHOUT doc-sync confirmation MUST block and keep drafts
         plan_init = run_py(INIT_TASK_SCRIPT, "--task-id", "feat-theme", "--title", "Unified Theme", cwd=self.proj)
         self.assertEqual(plan_init.returncode, 0, plan_init.stderr)
         self.assertTrue((self.proj / ".dev" / "tasks" / "feat-theme" / "plan.md").is_file())
 
-        fin = run_py(GOVERN_SCRIPT, "finish", "--task-id", "feat-theme", cwd=self.proj)
+        fin_blocked = run_py(GOVERN_SCRIPT, "finish", "--task-id", "feat-theme", cwd=self.proj)
+        self.assertEqual(fin_blocked.returncode, 1, fin_blocked.stdout)
+        blocked_payload = json.loads(fin_blocked.stdout)
+        self.assertFalse(blocked_payload["ok"])
+        self.assertFalse(blocked_payload["drafts_removed"])
+        self.assertEqual(blocked_payload["blocking_reasons"][0]["type"], "DOC_SYNC_REQUIRED")
+        self.assertTrue((self.proj / ".dev" / "tasks" / "feat-theme").is_dir())
+
+        fin = run_py(
+            GOVERN_SCRIPT,
+            "finish",
+            "--task-id",
+            "feat-theme",
+            "--no-doc-impact",
+            "No external behavior or documentation impact.",
+            cwd=self.proj,
+        )
         self.assertEqual(fin.returncode, 0, fin.stdout)
         self.assertFalse((self.proj / ".dev" / "tasks" / "feat-theme").exists())
+
+    def test_govern_sync_check_and_finish_block_stale_docs_and_lazy_bypass(self) -> None:
+        run_py(GOVERN_SCRIPT, "init", cwd=self.proj)
+        (self.proj / "src").mkdir(parents=True)
+        (self.proj / "docs").mkdir(parents=True)
+        (self.proj / "src" / "old_auth.py").write_text("def old_login():\n    return True\n", encoding="utf-8")
+        (self.proj / "src" / "utils.py").write_text(
+            "def keep_fn():\n    return 1\n\ndef legacyTokenHelper():\n    return 2\n",
+            encoding="utf-8",
+        )
+        (self.proj / "docs" / "guide.md").write_text("# Guide\nSee `src/utils.py`.\n", encoding="utf-8")
+        (self.proj / "README.md").write_text(
+            "# Demo\n"
+            "Auth entrypoint: `src/old_auth.py`.\n"
+            "Token helper: `legacyTokenHelper`.\n"
+            "See [Guide](docs/guide.md) and [Old Spec](docs/missing_spec.md).\n",
+            encoding="utf-8",
+        )
+        (self.proj / "CHANGELOG.md").write_text(
+            "# Changelog\n- Historical note mentioning `src/old_auth.py` and `legacyTokenHelper`.\n",
+            encoding="utf-8",
+        )
+        (self.proj / ".agents" / "project-registry.yaml").write_text(
+            'assets:\n'
+            '  style_tokens: []\n'
+            '  config_centers: []\n'
+            '  shared_modules:\n'
+            '    - "src/utils.py"\n'
+            'docs_whitelist:\n'
+            '  - "README.md"\n'
+            '  - "AGENTS.md"\n'
+            '  - "CHANGELOG.md"\n'
+            '  - "docs/guide.md"\n'
+            'governance:\n'
+            '  agents_md_max_lines: 120\n',
+            encoding="utf-8",
+        )
+        git(self.proj, "add", ".")
+        git(self.proj, "commit", "-m", "initial")
+
+        # Create plan with cleanup_targets, then apply code changes (without updating docs yet)
+        run_py(INIT_TASK_SCRIPT, "--task-id", "auth-v2", "--title", "Auth V2", cwd=self.proj)
+        plan_md = self.proj / ".dev" / "tasks" / "auth-v2" / "plan.md"
+        plan_md.write_text(
+            '---\n'
+            'task_id: "auth-v2"\n'
+            'title: "Auth V2"\n'
+            'allowed_files:\n'
+            '  - "src/new_auth.py"\n'
+            '  - "src/utils.py"\n'
+            'must_reuse: []\n'
+            'cleanup_targets:\n'
+            '  - "file:src/old_auth.py"\n'
+            '  - "symbol:src/utils.py::legacyTokenHelper"\n'
+            'fast_checks: []\n'
+            '---\n\n# Plan\n',
+            encoding="utf-8",
+        )
+        (self.proj / "src" / "old_auth.py").unlink()
+        (self.proj / "src" / "new_auth.py").write_text("def new_login():\n    return True\n", encoding="utf-8")
+        (self.proj / "src" / "utils.py").write_text("def keep_fn():\n    return 1\n", encoding="utf-8")
+
+        # 1. sync-check must catch stale cleanup references + broken link in README.md, while ignoring CHANGELOG.md
+        sync_bad = run_py(GOVERN_SCRIPT, "sync-check", "--task-id", "auth-v2", cwd=self.proj)
+        self.assertEqual(sync_bad.returncode, 1, sync_bad.stdout)
+        sync_data = json.loads(sync_bad.stdout)
+        self.assertFalse(sync_data["ok"])
+        issue_types = {i["type"] for i in sync_data["stale_doc_issues"]}
+        self.assertIn("STALE_CLEANUP_REFERENCE", issue_types)
+        self.assertIn("BROKEN_DOC_LINK", issue_types)
+        stale_refs = {i.get("stale_ref") for i in sync_data["stale_doc_issues"] if i["type"] == "STALE_CLEANUP_REFERENCE"}
+        self.assertIn("src/old_auth.py", stale_refs)
+        self.assertIn("legacyTokenHelper", stale_refs)
+        self.assertFalse(any(i.get("path") == "CHANGELOG.md" for i in sync_data["stale_doc_issues"]))
+        guide_entry = next(d for d in sync_data["whitelisted_docs"] if d["path"] == "docs/guide.md")
+        self.assertIn("src/utils.py", guide_entry["mentions_changed_files"])
+
+        # 2. finish with --no-doc-impact MUST still be hard-blocked when stale refs / broken links exist, keeping drafts!
+        fin_stale = run_py(
+            GOVERN_SCRIPT,
+            "finish",
+            "--task-id",
+            "auth-v2",
+            "--no-doc-impact",
+            "Attempt bypass while docs are stale",
+            cwd=self.proj,
+        )
+        self.assertEqual(fin_stale.returncode, 1, fin_stale.stdout)
+        stale_fin_data = json.loads(fin_stale.stdout)
+        self.assertFalse(stale_fin_data["drafts_removed"])
+        self.assertIn("STALE_DOC_REFERENCES", {b["type"] for b in stale_fin_data["blocking_reasons"]})
+        self.assertTrue((self.proj / ".dev" / "tasks" / "auth-v2" / "plan.md").is_file())
+
+        # 3. Clean stale refs in README.md, commit README only so working tree has code changes but zero modified docs,
+        #    then verify --docs-synced blocks lazy claim (NO_DOC_EDITS_DETECTED).
+        (self.proj / "README.md").write_text(
+            "# Demo\nAuth entrypoint: `src/new_auth.py`.\nSee [Guide](docs/guide.md).\n",
+            encoding="utf-8",
+        )
+        git(self.proj, "add", "README.md")
+        git(self.proj, "commit", "-m", "clean docs separately")
+
+        fin_lazy = run_py(GOVERN_SCRIPT, "finish", "--task-id", "auth-v2", "--docs-synced", cwd=self.proj)
+        self.assertEqual(fin_lazy.returncode, 1, fin_lazy.stdout)
+        lazy_data = json.loads(fin_lazy.stdout)
+        self.assertFalse(lazy_data["drafts_removed"])
+        self.assertIn("NO_DOC_EDITS_DETECTED", {b["type"] for b in lazy_data["blocking_reasons"]})
+        self.assertTrue((self.proj / ".dev" / "tasks" / "auth-v2").is_dir())
+
+        # 4. Passing --base-ref HEAD~1 sees the committed README.md update, OR updating README.md in working tree passes!
+        fin_with_base = run_py(
+            GOVERN_SCRIPT,
+            "finish",
+            "--task-id",
+            "auth-v2",
+            "--docs-synced",
+            "--base-ref",
+            "HEAD~1",
+            cwd=self.proj,
+        )
+        self.assertEqual(fin_with_base.returncode, 0, fin_with_base.stdout)
+        ok_data = json.loads(fin_with_base.stdout)
+        self.assertTrue(ok_data["ok"])
+        self.assertTrue(ok_data["drafts_removed"])
+        self.assertEqual(ok_data["doc_sync_mode"], "docs_synced")
+        self.assertIn("README.md", ok_data["modified_docs"])
+        self.assertFalse((self.proj / ".dev" / "tasks" / "auth-v2").exists())
 
     def test_verify_gate_enforces_scope_cleanup_docs_and_hardcode_rules(self) -> None:
         run_py(GOVERN_SCRIPT, "init", cwd=self.proj)
@@ -497,6 +640,111 @@ if out_path:
         ]
         self.assertEqual(len(ui_rework_hist), 1)
         self.assertEqual(ui_rework_hist[0]["resumed_from"], ui_thread)
+
+    def test_explore_and_quick_roles_auto_task_id_allowed_files_and_resume(self) -> None:
+        run_py(GOVERN_SCRIPT, "init", cwd=self.proj)
+        mock_codex = self._create_mock_codex()
+        call_log = Path(self.tmp.name) / "superagent_calls.json"
+        codex_home = Path(self.tmp.name) / "codex-home-super"
+        codex_home.mkdir()
+        (codex_home / "astra.config.toml").write_text('model = "review-model"\n', encoding="utf-8")
+        (codex_home / "sol.config.toml").write_text('model = "coding-model"\n', encoding="utf-8")
+
+        base_env = {
+            "CODEX_BIN": str(mock_codex),
+            "CODEX_HOME": str(codex_home),
+            "MOCK_CODEX_LOG": str(call_log),
+        }
+
+        # 1. `explore` without --task-id auto-generates task_id and enforces read-only sandbox
+        exp = run_py(
+            DISPATCH_SCRIPT,
+            "run",
+            "--role",
+            "explore",
+            "--prompt",
+            "Trace auth token refresh call chain",
+            cwd=self.proj,
+            env={**base_env, "MOCK_CODEX_REPLY": "Found src/auth.ts:42.\nSTATUS: COMPLETED"},
+        )
+        self.assertEqual(exp.returncode, 0, exp.stderr or exp.stdout)
+        exp_json = json.loads(exp.stdout)
+        self.assertTrue(exp_json["ok"])
+        self.assertTrue(exp_json["task_id"].startswith("explore-"))
+        self.assertEqual(exp_json["sandbox"], "read-only")
+        self.assertEqual(exp_json["verdict"], "COMPLETED")
+        self.assertTrue((self.proj / exp_json["output_file"]).is_file())
+
+        # 2. `quick` without --task-id auto-generates task_id and injects --allowed-files into prompt
+        q_auto = run_py(
+            DISPATCH_SCRIPT,
+            "run",
+            "--role",
+            "quick",
+            "--allowed-files",
+            "src/utils/date.ts,tests/date.test.ts",
+            "--prompt",
+            "Fix UTC+8 date shift",
+            cwd=self.proj,
+            env={**base_env, "MOCK_CODEX_REPLY": "Fixed date helper.\nSTATUS: COMPLETED"},
+        )
+        self.assertEqual(q_auto.returncode, 0, q_auto.stderr or q_auto.stdout)
+        q_auto_json = json.loads(q_auto.stdout)
+        self.assertTrue(q_auto_json["task_id"].startswith("quick-"))
+        self.assertEqual(q_auto_json["sandbox"], "workspace-write")
+        records = json.loads(call_log.read_text(encoding="utf-8"))
+        self.assertIn("`src/utils/date.ts`", records[-1]["stdin"])
+        self.assertIn("`tests/date.test.ts`", records[-1]["stdin"])
+
+        # 3. `quick` with explicit --task-id supports --resume and escalates on BLOCKED_SCOPE_BREACH
+        q1 = run_py(
+            DISPATCH_SCRIPT,
+            "run",
+            "--task-id",
+            "quick-fix-1",
+            "--role",
+            "quick",
+            "--allowed-files",
+            "src/a.ts",
+            "--prompt",
+            "Patch src/a.ts",
+            cwd=self.proj,
+            env={**base_env, "MOCK_CODEX_REPLY": "Patched.\nSTATUS: COMPLETED"},
+        )
+        self.assertEqual(q1.returncode, 0)
+        q1_thread = json.loads(q1.stdout)["thread_id"]
+
+        q2 = run_py(
+            DISPATCH_SCRIPT,
+            "run",
+            "--task-id",
+            "quick-fix-1",
+            "--role",
+            "quick",
+            "--resume",
+            "--prompt",
+            "Need to also change global router",
+            cwd=self.proj,
+            env={**base_env, "MOCK_CODEX_REPLY": "Requires editing src/router.ts.\nSTATUS: BLOCKED_SCOPE_BREACH"},
+        )
+        self.assertEqual(q2.returncode, 3)
+        q2_json = json.loads(q2.stdout)
+        self.assertTrue(q2_json["escalate_to_human"])
+        records = json.loads(call_log.read_text(encoding="utf-8"))
+        self.assertEqual(records[-1]["args"][:3], ["exec", "resume", q1_thread])
+
+        # 4. `implement` still strictly requires --task-id
+        imp_missing = run_py(
+            DISPATCH_SCRIPT,
+            "run",
+            "--role",
+            "implement",
+            "--prompt",
+            "Should fail without task id",
+            cwd=self.proj,
+            env=base_env,
+        )
+        self.assertEqual(imp_missing.returncode, 2)
 
 
 if __name__ == "__main__":
