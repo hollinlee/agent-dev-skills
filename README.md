@@ -21,7 +21,7 @@
 
 ---
 
-## 五大核心技能（`skills/`）
+## 六大核心技能（`skills/`）
 
 | 技能目录 | 触发时机与职责 | 执行通道 |
 | :--- | :--- | :--- |
@@ -29,7 +29,8 @@
 | **`dev-plan`** | 新功能/重构起点：资产感知探索（大模块可派 `dev-delegate --role explore`）→ 起草含 `cleanup_targets` 的契约 → 调只读 Worker 独立挑刺 → **人类门禁 1 拍板** | Superagent + `dev-delegate` (`read-only`) |
 | **`dev-ui`** | 前端/应用界面设计与改造：`DESIGN.md` 规范对齐、按需生成 3 方向交互式同屏对比页（`build_explorer.py`）、视觉减法与去 AI 味静态审查（`ui_audit.py`） | Superagent + Python 脚本 + 浏览器校验 |
 | **`dev-review`** | 零 Token 确定性门禁 `verify_gate.py` & `ui_audit.py`（核查文件白名单、`.md` 禁令、死代码清理、硬编码与 AI 味反模式）+ 独立只读审查 + 2 轮熔断机制 | Python 脚本 + `dev-delegate` (`read-only`) |
-| **`dev-govern`** | 初始化/校验 `.agents/project-registry.yaml` 与精简 `AGENTS.md`；**人类门禁 2 实测验收后**强制执行 `sync-check` 漂移扫描、原地整理白名单文档（防“新实现旧文档”），通过 `finish` 门禁后再清理 `.dev/` 草稿 | Superagent + Python 脚本 |
+| **`dev-docs`** | **主动文档整理与漂移同步**：零 Token 体检脚本 `docs_audit.py`（盘点 `.md`、拦截未加白文档、断链、过期代码路径、重复标题、空壳/超长文档与 `git` 漂移）；**自动与 `dev-govern` 前后联动**（`init` 后盘点存量文档，`finish` 前原地整理同步） | Superagent + Python 脚本 |
+| **`dev-govern`** | 初始化/校验 `.agents/project-registry.yaml` 与精简 `AGENTS.md`；**人类门禁 2 实测验收后**强制执行 `sync-check` + 联动 `dev-docs` 原地整理白名单文档，通过 `finish` 门禁后再清理 `.dev/` 草稿 | Superagent + Python 脚本 |
 
 ---
 
@@ -79,7 +80,7 @@ Superagent 会自动在你的业务仓库里生成并填好以下文件（只需
 ### 路径 A：完整契约流（新功能 / 重构 / UI 改版）
 1. **规划与方案预审**：让 Superagent 使用 `dev-plan` 规划需求 → 大模块可派 `dev-delegate --role explore` 只读摸底 → 起草 `plan.md` 并经只读 Worker 挑刺后向你汇报（**Human Gate 1**）。
 2. **受控实现与独立审查**：你确认方案后，Superagent 通过 `dev-delegate --role implement` 派发编码 Worker 实现（跨模块大需求可按互不重叠的文件分片 `--shard` 并发拉起多个 Worker 同时施工），全部完成后统一用 `dev-review` 执行确定性门禁 + 独立只读审查（≤2 轮小问题自动闭环，重大分歧或超限自动停机请示你）。
-3. **实测验收、文档对齐与无痕收尾**：你本地实际运行满意后（**Human Gate 2**），让 Superagent 按 `dev-govern` 执行 **`sync-check` → 对照 `git diff` 原地整理白名单正式文档与资产登记表（删除/重写旧描述，杜绝“新实现旧文档”）→ `finish --docs-synced`（或 `--no-doc-impact "<原因>"`）**，所有门禁校验通过后自动清空 `.dev/tasks/<id>/` 施工草稿。
+3. **实测验收、文档对齐与无痕收尾**：你本地实际运行满意后（**Human Gate 2**），让 Superagent 收尾 —— 自动串接 **`dev-govern sync-check` → `dev-docs`（对照 `git diff` 原地整理白名单正式文档与资产登记表，删除/重写旧描述，杜绝“新实现旧文档”）→ `dev-govern finish --docs-synced`（或 `--no-doc-impact "<原因>"`）**，所有门禁校验通过后自动清空 `.dev/tasks/<id>/` 施工草稿。
 
 ### 路径 B：轻量直派流（排查 Bug / 局部小修 / 定向改动）
 不需要走完整 `dev-plan` 时，Superagent 直接用 `dev-delegate` 指挥外部模型干活：

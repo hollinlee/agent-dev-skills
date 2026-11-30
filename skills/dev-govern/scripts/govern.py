@@ -130,6 +130,14 @@ def cmd_init(repo_root: Path, force: bool = False) -> int:
         created.append(rel)
 
     gitignore_updated = ensure_gitignore_entry(repo_root, ".dev/")
+    existing_md = find_repo_markdown_files(repo_root)
+    non_default_md = [m for m in existing_md if m not in ("README.md", "AGENTS.md")]
+    next_step_hint = (
+        "Run `dev-docs` (`docs_audit.py audit --warn-only`) to inventory existing markdown files, "
+        "clean/merge stale docs, and populate `docs_whitelist`."
+        if non_default_md
+        else "Populate `.agents/project-registry.yaml` with real style_tokens, config_centers, and shared_modules."
+    )
     print(
         json.dumps(
             {
@@ -138,6 +146,9 @@ def cmd_init(repo_root: Path, force: bool = False) -> int:
                 "created": created,
                 "skipped_existing": skipped,
                 "gitignore_updated": gitignore_updated,
+                "existing_markdown_files": existing_md,
+                "recommended_next_skill": "dev-docs" if non_default_md else None,
+                "next_step_hint": next_step_hint,
             },
             indent=2,
             ensure_ascii=False,
@@ -645,11 +656,14 @@ def run_validation(repo_root: Path) -> Dict[str, Any]:
                 }
             )
 
+    doc_issue_types = {"UNWHITELISTED_MARKDOWN", "MISSING_WHITELISTED_DOC", "AGENTS_MD_BLOAT"}
+    has_doc_issues = any(item.get("type") in doc_issue_types for item in issues)
     return {
         "ok": len(issues) == 0,
         "repo_root": str(repo_root),
         "issue_count": len(issues),
         "issues": issues,
+        "recommended_skill": "dev-docs" if has_doc_issues else None,
     }
 
 

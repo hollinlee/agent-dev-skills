@@ -2,8 +2,9 @@
 name: dev-govern
 description: >-
   初始化并维护项目资产登记表 .agents/project-registry.yaml（全局样式 Token、配置中心、公共模块与正式文档白名单），
-  管控 AGENTS.md 行数预算，巡检失效路径、失效文档链接与野生 Markdown 文档；在人类实测验收后强制执行文档漂移扫描（sync-check）、
-  原地整理正式文档与资产登记表（杜绝“新实现旧文档”），校验通过后再清理 .dev/tasks/<task-id>/ 施工草稿。
+  管控 AGENTS.md 行数预算，巡检失效路径、失效文档链接与野生 Markdown 文档；与 dev-docs 自动前后联动
+  （init 后自动衔接 dev-docs 盘点存量文档；人类验收后先经 sync-check + dev-docs 原地整理正式文档，
+  再通过 finish --docs-synced 门禁清理 .dev/tasks/<task-id>/ 施工草稿）。
   在首次接入业务仓库、需求验收收尾或仓库健康巡检时调用。
 ---
 
@@ -19,7 +20,9 @@ description: >-
 ```bash
 python3 skills/dev-govern/scripts/govern.py init
 ```
-执行 `init` 后，Superagent 应快速扫描一次当前业务仓库（大型仓库可派 `dev-delegate --role explore` 只读扫描），把真实的全局样式文件、配置中心目录、公共组件路径及正式 `.md` 文档填入 `.agents/project-registry.yaml`（前端项目如需建立统一视觉规范，可配合运行 `python3 skills/dev-ui/scripts/ui_audit.py init-design` 生成并自动加白 `DESIGN.md`）。
+执行 `init` 后，Superagent 依次完成两件事：
+1. 快速扫描一次当前业务仓库（大型仓库可派 `dev-delegate --role explore` 只读扫描），把真实的全局样式文件、配置中心目录、公共组件路径及正式 `.md` 文档填入 `.agents/project-registry.yaml`（前端项目如需建立统一视觉规范，可配合运行 `python3 skills/dev-ui/scripts/ui_audit.py init-design` 生成并自动加白 `DESIGN.md`）。
+2. **后置自动联动 `dev-docs`**：若 `init` 输出提示仓库已有其他 `.md` 文档（`"recommended_next_skill": "dev-docs"`），自动衔接 `dev-docs` 盘点存量 `.md`、清理或归并过时碎片文档，并收敛干净的 `docs_whitelist`。
 
 ---
 
@@ -38,8 +41,8 @@ python3 skills/dev-govern/scripts/govern.py sync-check --task-id <task-id>
 - 全部白名单正式文档的关联提示（哪些文档提到了本次改动的文件 `mentions_changed_files`）；
 - **硬性旧文档问题（`stale_doc_issues`）**：白名单文档中残留的已删文件/已删符号引用（`STALE_CLEANUP_REFERENCE`）以及失效本地链接（`BROKEN_DOC_LINK`）。
 
-#### 第二步：对照真实代码，原地整理正式文档与资产登记表（核心防漂移）
-在**草稿尚未删除**的状态下，结合 `plan.md`、`git diff` 与 `sync-check` 报告，逐一完成三项整理：
+#### 第二步：自动衔接 `dev-docs` 原地整理正式文档与资产登记表（核心防漂移）
+在**草稿尚未删除**的状态下，自动调用 **`dev-docs`**（结合 `docs_audit.py audit --with-drift`、`plan.md`、`git diff` 与 `sync-check` 报告），逐一完成三项整理：
 1. **原地重写/清理受影响的 `docs_whitelist` 正式文档（杜绝“新实现旧文档”）**：
    - 优先核查 `mentions_changed_files` 非空或存在 `stale_doc_issues` 的文档，同时通览其余白名单文档（含 `README.md`、`AGENTS.md`、`DESIGN.md`、`docs/*`）。
    - **必须删除或改写**与新实现冲突的旧行为说明、旧架构图、旧命令参数、旧配置项、旧路径与旧代码示例——**严禁只在文档末尾追加新说明而保留相互矛盾的旧段落**。
@@ -77,6 +80,7 @@ python3 skills/dev-govern/scripts/govern.py finish --task-id <task-id> --no-doc-
 ```bash
 python3 skills/dev-govern/scripts/govern.py validate
 ```
+*（若返回 `"recommended_skill": "dev-docs"`，自动衔接 `dev-docs` 清理野生文档、修复失效链接/路径或精简 `AGENTS.md`。）*
 
 ### 4. 在途任务看板（`status`）
 查看 `.dev/tasks/` 下所有进行中任务的当前轮次、返工次数与熔断状态：
