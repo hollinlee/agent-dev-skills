@@ -72,6 +72,12 @@ class ShtuSlidesSkillTest(unittest.TestCase):
         self.assertIn(r"\setTitle[MAS 安全研究]{多智能体系统安全研究}", tex_zh)
         self.assertIn(r"\setInstituteName{ShanghaiTech University}", tex_zh)
 
+        sty_text = (zh_dir / "shanghaitech.sty").read_text(encoding="utf-8")
+        self.assertIn("linkcolor=.", sty_text)
+        self.assertNotIn("linkcolor=shanghaitech", sty_text)
+        self.assertIn("shadow=false", sty_text)
+        self.assertIn(r"\shtucontentlogofalse", sty_text)
+
         audit_zh = run_py(SLIDES_SCRIPT, "audit", str(zh_dir / "main.tex"), cwd=self.root)
         self.assertEqual(audit_zh.returncode, 0, audit_zh.stdout)
         audit_zh_json = json.loads(audit_zh.stdout)
@@ -106,6 +112,11 @@ class ShtuSlidesSkillTest(unittest.TestCase):
     def test_audit_catches_missing_fragile_missing_image_unclosed_frame_and_warnings(self) -> None:
         deck = self.root / "broken-deck"
         run_py(SLIDES_SCRIPT, "init", str(deck), "--title", "Broken Deck", cwd=self.root)
+        # Create a PNG + companion SVG with relative width="100%"
+        (deck / "img" / "fig1.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        (deck / "img" / "fig1.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"></svg>', encoding="utf-8")
+
+        dense_text = "这是一段非常冗长且未精简的学术背景介绍文字。" * 25
         bad_tex = deck / "main.tex"
         bad_tex.write_text(
             "\n".join(
@@ -113,18 +124,25 @@ class ShtuSlidesSkillTest(unittest.TestCase):
                     r"\documentclass[aspectratio=169]{beamer}",
                     r"\usepackage[UTF8]{ctexcap}",
                     r"\usepackage{shanghaitech}",
+                    r"\hypersetup{linkcolor=shanghaitech}",
                     r"\begin{document}",
                     r"\begin{frame}{Code Without Fragile}",
                     r"\begin{lstlisting}",
                     r"print('hi')",
                     r"\end{lstlisting}",
                     r"\includegraphics{img/does-not-exist.png}",
+                    r"\includegraphics{img/fig1.png}",
                     r"\end{frame}",
-                    r"\begin{frame}{Overcrowded Frame}",
+                    r"\begin{frame}{Overcrowded And Two Blocks}",
                     r"TODO: replace this later",
+                    r"\begin{block}{Box 1}",
+                    dense_text,
+                    r"\end{block}",
+                    r"\begin{alertblock}{Box 2}",
                     r"\begin{itemize}",
-                    *[f"\\item Bullet {i}" for i in range(1, 10)],
+                    *[f"\\item Bullet {i}" for i in range(1, 8)],
                     r"\end{itemize}",
+                    r"\end{alertblock}",
                     r"\end{frame}",
                     r"\begin{frame}{Unclosed}",
                     r"Oops",
@@ -139,12 +157,16 @@ class ShtuSlidesSkillTest(unittest.TestCase):
         self.assertFalse(report["ok"])
         err_codes = {e["code"] for e in report["errors"]}
         warn_codes = {w["code"] for w in report["warnings"]}
+        self.assertIn("UNSAFE_LINKCOLOR", err_codes)
         self.assertIn("MISSING_FRAGILE_OPTION", err_codes)
         self.assertIn("MISSING_IMAGE", err_codes)
         self.assertIn("UNCLOSED_FRAME", err_codes)
         self.assertIn("DEPRECATED_CTEXCAP", warn_codes)
         self.assertIn("PLACEHOLDER_TEXT", warn_codes)
         self.assertIn("OVERCROWDED_FRAME", warn_codes)
+        self.assertIn("TOO_MANY_BLOCKS", warn_codes)
+        self.assertIn("DENSE_FRAME_TEXT", warn_codes)
+        self.assertIn("SVG_RELATIVE_SIZE", warn_codes)
 
     def test_build_succeeds_with_mock_xelatex_and_handles_missing_tex_gracefully(self) -> None:
         deck = self.root / "build-deck"

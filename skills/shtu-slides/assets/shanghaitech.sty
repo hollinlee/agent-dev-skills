@@ -10,10 +10,11 @@
 \RequirePackage{booktabs}
 \RequirePackage{hyperref}
 
-% --- Color Palette (ShanghaiTech Crimson + Neutral Grays) ---
+% --- Color Palette (ShanghaiTech Crimson + Clean Neutral Grays) ---
 \definecolor{shanghaitech}{rgb}{0.651, 0, 0.011}        % #A60003
 \definecolor{shanghaitechdark}{rgb}{0.48, 0, 0.01}      % #7A0003
-\definecolor{slightgray}{rgb}{0.9255, 0.9255, 0.9255}   % #ECECEC
+\definecolor{slightgray}{rgb}{0.955, 0.955, 0.955}      % #F4F4F4 (lighter, modern surface)
+\definecolor{sbargray}{rgb}{0.91, 0.91, 0.91}           % #E8E8E8 (subtle header/footer bar)
 \definecolor{sdarkgray}{rgb}{0.25, 0.25, 0.25}          % #404040
 
 % --- Core Beamer Color Overrides ---
@@ -21,42 +22,47 @@
 \setbeamercolor{frametitle}{bg=white,fg=shanghaitech}
 \setbeamercolor{framesubtitle}{fg=sdarkgray}
 \setbeamercolor{title}{fg=white,bg=shanghaitech}
-\setbeamercolor{palette primary}{bg=slightgray,fg=shanghaitech}
-\setbeamercolor{palette secondary}{bg=slightgray,fg=shanghaitech}
+\setbeamercolor{palette primary}{bg=sbargray,fg=shanghaitech}
+\setbeamercolor{palette secondary}{bg=sbargray,fg=shanghaitech}
 \setbeamercolor{palette tertiary}{bg=shanghaitech,fg=white}
 \setbeamercolor{palette quaternary}{bg=shanghaitech,fg=white}
 \setbeamercolor{section in head/foot}{bg=shanghaitech,fg=white}
-\setbeamercolor{subsection in head/foot}{bg=slightgray,fg=shanghaitech}
+\setbeamercolor{subsection in head/foot}{bg=sbargray,fg=shanghaitech}
 \setbeamercolor{author in head/foot}{bg=shanghaitech,fg=white}
-\setbeamercolor{title in head/foot}{bg=slightgray!60!white,fg=shanghaitech}
-\setbeamercolor{date in head/foot}{bg=slightgray,fg=shanghaitech}
+\setbeamercolor{title in head/foot}{bg=slightgray,fg=shanghaitech}
+\setbeamercolor{date in head/foot}{bg=sbargray,fg=shanghaitech}
 
 \setbeamercolor{section number projected}{bg=shanghaitech,fg=white}
 \setbeamercolor{subsection number projected}{bg=shanghaitech,fg=white}
 \setbeamertemplate{section in toc}[square]
 \setbeamertemplate{subsection in toc}[square]
 
+% --- Modern Flat Blocks (no heavy drop shadows) ---
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamertemplate{title page}[default][colsep=-4bp,rounded=true,shadow=false]
+
 \setbeamercolor{block title}{bg=shanghaitech,fg=white}
 \setbeamercolor{block body}{bg=slightgray,fg=black}
 \setbeamercolor{block title alerted}{bg=shanghaitechdark,fg=white}
-\setbeamercolor{block body alerted}{bg=shanghaitech!8!white,fg=black}
+\setbeamercolor{block body alerted}{bg=shanghaitech!6!white,fg=black}
 \setbeamercolor{block title example}{bg=sdarkgray,fg=white}
-\setbeamercolor{block body example}{bg=slightgray!70!white,fg=black}
+\setbeamercolor{block body example}{bg=slightgray!75!white,fg=black}
 
 \setbeamertemplate{itemize item}{\color{shanghaitech}$\blacksquare$}
 \setbeamertemplate{itemize subitem}{\color{orange}$\blacktriangleright$}
 \setbeamertemplate{itemize subsubitem}{\color{sdarkgray}$\bullet$}
 \setbeamertemplate{navigation symbols}{}
 
+% IMPORTANT: `linkcolor=.` inherits the surrounding text color so white section
+% links on the crimson top bar never become invisible red-on-red!
 \hypersetup{
   colorlinks=true,
-  linkcolor=shanghaitech,
+  linkcolor=.,
   urlcolor=shanghaitech,
   citecolor=shanghaitech
 }
 
 % --- Metadata Helpers (compatible with original SHTU-Beamer macros) ---
-\newcommand{\shtu@shorttitle}{}
 \newcommand{\setTitle}[2][]{%
   \ifx&#1&%
     \title{#2}%
@@ -77,10 +83,19 @@
 % Backwards-compatible typo alias from upstream SHTU-Beamer
 \newcommand{\setInstitudeName}[1]{\renewcommand{\institutename}{#1}}
 
+% Logo appears ONLY on the title page by default so content slides stay clean
+% and never collide with right-column text or figures.
 \newcommand{\shtulogopath}{img/logo.png}
 \newcommand{\setLogoPath}[1]{\renewcommand{\shtulogopath}{#1}}
-\newcommand{\shtulogoheight}{1.2cm}
+\newcommand{\shtutitlelogoheight}{1.5cm}
+\newcommand{\setTitleLogoHeight}[1]{\renewcommand{\shtutitlelogoheight}{#1}}
+\newcommand{\shtulogoheight}{0.8cm}
 \newcommand{\setLogoHeight}[1]{\renewcommand{\shtulogoheight}{#1}}
+
+\newif\ifshtucontentlogo
+\shtucontentlogofalse
+\newcommand{\enableContentLogo}{\shtucontentlogotrue}
+\newcommand{\disableContentLogo}{\shtucontentlogofalse}
 
 \author[\authorname]{%
   \texorpdfstring{%
@@ -103,7 +118,7 @@
     \begin{frame}
       \vfill
       \centering
-      \begin{beamercolorbox}[sep=10pt,center,shadow=true,rounded=true]{title}
+      \begin{beamercolorbox}[sep=10pt,center,shadow=false,rounded=true]{title}
         \usebeamerfont{title}\insertsectionhead\par%
       \end{beamercolorbox}
       \vfill
@@ -115,13 +130,18 @@
 % Usage: \makeTitlePage            (defaults to "Overview")
 %        \makeTitlePage[目录]      (custom TOC title)
 \newcommand{\makeTitlePage}[1][Overview]{%
+  \IfFileExists{\shtulogopath}{%
+    \titlegraphic{\includegraphics[height=\shtutitlelogoheight]{\shtulogopath}}%
+  }{}%
   \begin{frame}[plain]
     \titlepage
   \end{frame}
 
-  \IfFileExists{\shtulogopath}{%
-    \logo{\includegraphics[height=\shtulogoheight]{\shtulogopath}}%
-  }{}%
+  \ifshtucontentlogo
+    \IfFileExists{\shtulogopath}{%
+      \logo{\includegraphics[height=\shtulogoheight]{\shtulogopath}}%
+    }{}%
+  \fi
 
   \section*{#1}
   \begin{frame}{#1}
@@ -137,7 +157,7 @@
   \begin{frame}
     \vfill
     \centering
-    \begin{beamercolorbox}[sep=12pt,center,shadow=true,rounded=true]{title}
+    \begin{beamercolorbox}[sep=12pt,center,shadow=false,rounded=true]{title}
       \usebeamerfont{title}#1\par%
     \end{beamercolorbox}
     \ifx&#2&\else

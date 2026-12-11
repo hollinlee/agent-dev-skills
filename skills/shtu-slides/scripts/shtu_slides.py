@@ -221,7 +221,23 @@ def _resolve_image_path(base_dir: Path, raw_ref: str) -> Optional[Path]:
     return None
 
 
-def audit_tex_file(tex_path: Path, max_items_per_frame: int = 8) -> Dict[str, Any]:
+def _estimate_visible_text_len(frame_lines: List[str]) -> int:
+    """Estimate visible text density inside a Beamer frame (ignoring LaTeX macros/env tags)."""
+    text = "\n".join(frame_lines)
+    # Remove begin/end environment markers and common layout commands
+    text = re.sub(r"\\(?:begin|end)\{[^}]*\}(?:\[[^\]]*\])?", " ", text)
+    text = re.sub(r"\\(?:includegraphics|vspace|hspace|centering|renewcommand|setlength|label|cite|ref)(?:\[[^\]]*\])?(?:\{[^}]*\})*", " ", text)
+    text = re.sub(r"\\[a-zA-Z@]+\*?", " ", text)
+    text = re.sub(r"[{}\[\]$&~_^\s]+", "", text)
+    return len(text)
+
+
+def audit_tex_file(
+    tex_path: Path,
+    max_items_per_frame: int = 6,
+    max_blocks_per_frame: int = 1,
+    max_chars_per_frame: int = 360,
+) -> Dict[str, Any]:
     errors: List[Dict[str, Any]] = []
     warnings: List[Dict[str, Any]] = []
 
@@ -241,9 +257,10 @@ def audit_tex_file(tex_path: Path, max_items_per_frame: int = 8) -> Dict[str, An
     clean_lines = [_strip_tex_comment(ln) for ln in raw_lines]
     full_clean = "\n".join(clean_lines)
 
-    # 1. Theme & asset presence
+    # 1. Theme & asset presence + red-on-red linkcolor guard
     uses_shtu = bool(re.search(r"\\usepackage(?:\[[^\]]*\])?\{shanghaitech\}", full_clean))
-    if uses_shtu and not (base_dir / "shanghaitech.sty").is_file():
+    sty_path = base_dir / "shanghaitech.sty"
+    if uses_shtu and not sty_path.is_file():
         errors.append(
             {
                 "code": "MISSING_THEME_STY",
@@ -251,6 +268,26 @@ def audit_tex_file(tex_path: Path, max_items_per_frame: int = 8) -> Dict[str, An
                 "message": "Document uses `shanghaitech` package, but `shanghaitech.sty` was not found next to the .tex file.",
             }
         )
+    elif uses_shtu and sty_path.is_file():
+        sty_clean = "\n".join(_strip_tex_comment(ln) for ln in sty_path.read_text(encoding="utf-8").splitlines())
+        if re.search(r"linkcolor\s*=\s*shanghaitech\b", sty_clean):
+            errors.append(
+                {
+                    "code": "UNSAFE_LINKCOLOR",
+                    "line": 1,
+                    "message": "`shanghaitech.sty` sets `linkcolor=shanghaitech`, causing invisible red-on-red text in top nav bar. Use `linkcolor=.` instead.",
+                }
+            )
+
+    for idx, line in enumerate(clean_lines, start=1):
+        if re.search(r"linkcolor\s*=\s*shanghaitech\b", line):
+            errors.append(
+                {
+                    "code": "UNSAFE_LINKCOLOR",
+                    "line": idx,
+                    "message": "`linkcolor=shanghaitech` causes invisible red-on-red text in the crimson top navigation bar. Use `linkcolor=.` instead.",
+                }
+            )
 
     logo_match = re.search(r"\\setLogoPath\{([^}]+)\}", full_clean)
     logo_rel = logo_match.group(1).strip() if logo_match else "img/logo.png"
@@ -280,14 +317,16 @@ def audit_tex_file(tex_path: Path, max_items_per_frame: int = 8) -> Dict[str, An
             if pat.search(line):
                 warnings.append({"code": "PLACEHOLDER_TEXT", "line": idx, "message": f"{desc}: `{line.strip()}`"})
 
-    # 4. Referenced image checks
+    # 4. Referenced image & companion SVG percentage-width checks
     img_re = re.compile(r"\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}")
+    checked_svgs: set[Path] = set()
     for idx, line in enumerate(clean_lines, start=1):
         for m in img_re.finditer(line):
             ref = m.group(1).strip()
             if ref.startswith("\\"):  # Macro reference like \shtulogopath
                 continue
-            if _resolve_image_path(base_dir, ref) is None:
+            resolved_img = _resolve_image_path(base_dir, ref)
+            if resolved_img is None:
                 errors.append(
                     {
                         "code": "MISSING_IMAGE",
@@ -295,17 +334,37 @@ def audit_tex_file(tex_path: Path, max_items_per_frame: int = 8) -> Dict[str, An
                         "message": f"Referenced image `{ref}` does not exist under `{base_dir}`.",
                     }
                 )
+            else:
+                companion_svg = resolved_img.with_suffix(".svg")
+                if companion_svg.is_file() and companion_svg not in checked_svgs:
+                    checked_svgs.add(companion_svg)
+                    svg_head = companion_svg.read_text(encoding="utf-8", errors="ignore")[:1000]
+                    if re.search(r"<svg\b[^>]*(?:width|height)\s*=\s*['\"]\s*100%\s*['\"]", svg_head, re.IGNORECASE):
+                        warnings.append(
+                            {
+                                "code": "SVG_RELATIVE_SIZE",
+                                "line": idx,
+                                "message": (
+                                    f"Companion SVG `{companion_svg.name}` uses percentage width/height (`100%`), "
+                                    "which often rasterizes to a blank white PNG under ImageMagick `convert`. "
+                                    "Use fixed pixel width/height or draw natively in TikZ."
+                                ),
+                            }
+                        )
 
-    # 5. Frame structure, fragile check, and density check
+    # 5. Frame structure, fragile check, block count, and density check
     begin_frame_re = re.compile(r"\\begin\{frame\}(\[[^\]]*\])?")
     end_frame_re = re.compile(r"\\end\{frame\}")
     fragile_env_re = re.compile(r"\\begin\{(" + "|".join(FRAGILE_REQUIRED_ENVS) + r")\}")
+    block_env_re = re.compile(r"\\begin\{(?:block|alertblock|exampleblock)\}")
 
     in_frame = False
     frame_start_line = 0
     frame_is_fragile = False
     frame_items = 0
+    frame_blocks = 0
     frame_nonempty_lines = 0
+    frame_body_lines: List[str] = []
     frame_count = 0
 
     for idx, line in enumerate(clean_lines, start=1):
@@ -325,12 +384,16 @@ def audit_tex_file(tex_path: Path, max_items_per_frame: int = 8) -> Dict[str, An
             opts = bm.group(1) or ""
             frame_is_fragile = "fragile" in opts
             frame_items = 0
+            frame_blocks = 0
             frame_nonempty_lines = 0
+            frame_body_lines = []
 
         if in_frame:
+            frame_body_lines.append(line)
             if line.strip():
                 frame_nonempty_lines += 1
             frame_items += len(re.findall(r"\\item\b", line))
+            frame_blocks += len(block_env_re.findall(line))
             fm = fragile_env_re.search(line)
             if fm and not frame_is_fragile:
                 errors.append(
@@ -362,6 +425,29 @@ def audit_tex_file(tex_path: Path, max_items_per_frame: int = 8) -> Dict[str, An
                             "message": (
                                 f"Frame starting at line {frame_start_line} has {frame_items} `\\item` entries "
                                 f"(recommended <= {max_items_per_frame}); consider splitting into two slides."
+                            ),
+                        }
+                    )
+                if frame_blocks > max_blocks_per_frame:
+                    warnings.append(
+                        {
+                            "code": "TOO_MANY_BLOCKS",
+                            "line": frame_start_line,
+                            "message": (
+                                f"Frame starting at line {frame_start_line} uses {frame_blocks} shaded block boxes "
+                                f"(recommended <= {max_blocks_per_frame}); place secondary content on clean white background or replace with a TikZ diagram."
+                            ),
+                        }
+                    )
+                visible_chars = _estimate_visible_text_len(frame_body_lines)
+                if visible_chars > max_chars_per_frame:
+                    warnings.append(
+                        {
+                            "code": "DENSE_FRAME_TEXT",
+                            "line": frame_start_line,
+                            "message": (
+                                f"Frame starting at line {frame_start_line} has ~{visible_chars} visible characters "
+                                f"(recommended <= {max_chars_per_frame}); trim prose or split across slides to prevent footer overflow."
                             ),
                         }
                     )
@@ -399,7 +485,12 @@ def audit_tex_file(tex_path: Path, max_items_per_frame: int = 8) -> Dict[str, An
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
-    report = audit_tex_file(Path(args.tex_file).resolve(), max_items_per_frame=args.max_items)
+    report = audit_tex_file(
+        Path(args.tex_file).resolve(),
+        max_items_per_frame=args.max_items,
+        max_blocks_per_frame=args.max_blocks,
+        max_chars_per_frame=args.max_chars,
+    )
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0 if report["ok"] else 1
 
@@ -485,18 +576,39 @@ def cmd_build(args: argparse.Namespace) -> int:
             return last_proc.returncode
 
     pdf_path = tex_path.with_suffix(".pdf")
-    print(
-        json.dumps(
-            {
-                "ok": pdf_path.is_file(),
-                "engine": engine,
-                "tex_file": str(tex_path),
-                "pdf_file": str(pdf_path),
-            },
-            indent=2,
-            ensure_ascii=False,
-        )
-    )
+    preview_files: List[str] = []
+    preview_warning: Optional[str] = None
+    if pdf_path.is_file() and getattr(args, "preview_png", False):
+        pdftoppm = shutil.which("pdftoppm")
+        if pdftoppm:
+            preview_dir = cwd / "preview"
+            preview_dir.mkdir(exist_ok=True)
+            for old in preview_dir.glob("slide-*.png"):
+                old.unlink()
+            subprocess.run(
+                [pdftoppm, "-png", "-r", "150", str(pdf_path), str(preview_dir / "slide")],
+                cwd=str(cwd),
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+            preview_files = sorted(str(p) for p in preview_dir.glob("slide-*.png"))
+        else:
+            preview_warning = "`pdftoppm` not found in PATH; skipped PNG slide preview rendering."
+
+    result_payload: Dict[str, Any] = {
+        "ok": pdf_path.is_file(),
+        "engine": engine,
+        "tex_file": str(tex_path),
+        "pdf_file": str(pdf_path),
+    }
+    if getattr(args, "preview_png", False):
+        result_payload["preview_pngs"] = preview_files
+        if preview_warning:
+            result_payload["preview_warning"] = preview_warning
+
+    print(json.dumps(result_payload, indent=2, ensure_ascii=False))
     return 0 if pdf_path.is_file() else 1
 
 
@@ -520,13 +632,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     audit_p = sub.add_parser("audit", help="Run static quality and syntax checks on a Beamer .tex file.")
     audit_p.add_argument("tex_file", help="Path to main.tex.")
-    audit_p.add_argument("--max-items", type=int, default=8, help="Warn if a single frame exceeds this many \\item bullets.")
+    audit_p.add_argument("--max-items", type=int, default=6, help="Warn if a single frame exceeds this many \\item bullets.")
+    audit_p.add_argument("--max-blocks", type=int, default=1, help="Warn if a single frame exceeds this many shaded block boxes.")
+    audit_p.add_argument("--max-chars", type=int, default=360, help="Warn if a single frame exceeds this many visible characters.")
     audit_p.set_defaults(func=cmd_audit)
 
     build_p = sub.add_parser("build", help="Compile a Beamer .tex file to PDF using xelatex/latexmk.")
     build_p.add_argument("tex_file", help="Path to main.tex.")
     build_p.add_argument("--engine", choices=["xelatex", "lualatex", "pdflatex"], default="", help="Override TeX engine.")
     build_p.add_argument("--timeout", type=int, default=180, help="Compile timeout in seconds.")
+    build_p.add_argument("--preview-png", action="store_true", help="Also render slides to preview/slide-*.png via pdftoppm for visual QA.")
     build_p.set_defaults(func=cmd_build)
 
     return parser

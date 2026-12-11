@@ -2,19 +2,19 @@
 name: shtu-slides
 description: >-
   上海科技大学（ShanghaiTech University）学术演示文稿制作技能：基于 SHTU-Beamer（CambridgeUS + 上科大深红 #A60003
-  + 内置校徽与现代化 shanghaitech.sty）生成 16:9 / 4:3、中英文兼容的 LaTeX Beamer 幻灯片，提供零依赖 Python 脚手架
-  init、静态体检 audit（拦截缺 fragile、断图、未闭合 frame、页面拥挤与占位词）及 XeLaTeX / Overleaf 编译交付流程。
-  凡需要制作上海科技大学风格学术汇报、组会报告、开题/中期/毕业答辩或课程展示 Slides 时调用。
+  + 扁平现代卡片 + 封面校徽）生成 16:9 / 4:3、中英文兼容的 LaTeX Beamer 幻灯片，提供零依赖 Python 脚手架 init、
+  静态体检 audit（拦截红底红字 linkcolor、缺 fragile、断图、SVG 相对尺寸白图、多 block 堆砌、文字过密与未闭合 frame）
+  及 XeLaTeX / Overleaf 编译与视觉自检交付流程。凡需要制作上海科技大学风格学术汇报、组会报告、开题/中期/毕业答辩或课程展示 Slides 时调用。
 ---
 
 # `shtu-slides` —— 上海科技大学 LaTeX Beamer 学术幻灯片技能
 
-本技能演进自 [piaozhx/SHTU-Beamer](https://github.com/piaozhx/SHTU-Beamer)，保留其经典视觉规范并针对现代 TeX Live / Overleaf 做了全面升级：
-- **视觉体系**：`CambridgeUS` 布局 + 上科大深红主色 `shanghaitech`（`#A60003` / `rgb(0.651, 0, 0.011)`）+ 浅灰 `slightgray`（`#ECECEC`）
-- **结构要素**：无导航符号、顶部双色章节/小节进度条、底部三段式页脚（作者邮箱 / 短标题 / 机构与页码）、封面页隐藏校徽 + 正文页右下角显示上科大校徽（`img/logo.png`）、居中圆角阴影标题框与章节过渡页
-- **现代增强**：原生支持 `16:9` 宽屏（默认）与经典 `4:3`；用现代 `\usepackage[UTF8]{ctex}` 替代已废弃的 `ctexcap`；解耦标题/作者/日期宏（兼容上游 `\setInstitudeName`）；内置 `alertblock`、`exampleblock`、`booktabs` 与 `\makeThankYouPage`
+本技能演进自 [piaozhx/SHTU-Beamer](https://github.com/piaozhx/SHTU-Beamer)，保留其经典上科大视觉辨识度并针对现代宽屏学术汇报做了深度优化：
+- **视觉体系**：`CambridgeUS` 布局 + 上科大深红主色 `shanghaitech`（`#A60003` / `rgb(0.651, 0, 0.011)`）+ 清爽浅灰 `slightgray`（`#F4F4F4`），**去除老式厚重阴影（`shadow=false`）**，呈现现代扁平学术质感。
+- **校徽克制策略**：**默认仅在封面页（Title Page）展示上科大校徽**，正文内容页彻底关闭右下角悬浮校徽（底部页脚右侧已印有 `ShanghaiTech University`），不抢注意力、绝不与右栏正文或图表冲突。（如需在正文页显示，可在导言区调用 `\enableContentLogo`，默认缩小为 `0.8cm`。）
+- **现代增强**：原生支持 `16:9` 宽屏（默认）与经典 `4:3`；用 `\usepackage[UTF8]{ctex}` 替代已废弃的 `ctexcap`；`hyperref` 强制 `linkcolor=.` 杜绝红底红字隐身；解耦元数据宏（兼容上游 `\setInstitudeName`）；内置 `\makeThankYouPage`。
 
-> 编写具体内容页前，建议先查阅 [slide-patterns.md](./references/slide-patterns.md) 中的标准版式配方（双栏图文、定理公式、三线表、代码 `[fragile]`、实验对比与致谢页）。
+> 编写内容页前，请先查阅 [slide-patterns.md](./references/slide-patterns.md) 中的标准版式配方（原生 TikZ 架构/时序示意图、左图右文、单 block 公式、三线表、`[fragile]` 代码页等）。
 
 ---
 
@@ -24,8 +24,8 @@ description: >-
 动笔前先与用户确认（或从上下文提取）以下 5 项：
 1. **主题与场景**：组会进展 / 论文精读 / 课程展示 / 开题或毕业答辩（决定详略与时长节奏）
 2. **元信息**：完整标题、页脚短标题（建议 ≤ 18 字防溢出）、可选副标题、作者姓名、邮箱（如 `xxx@shanghaitech.edu.cn`）、学院/机构名（默认 `ShanghaiTech University`）
-3. **版式选项**：画幅比例（默认 `169` 即 16:9；投影仪老旧时可选 `43`）、语言（默认 `zh` 启用 `ctex`；全英文汇报选 `en`）
-4. **页数预算**：每页约讲 1–1.5 分钟；10 分钟报告控制在 8–12 页内容页，避免塞爆
+3. **版式选项**：画幅比例（默认 `169` 即 16:9；老投影仪可选 `43`）、语言（默认 `zh` 启用 `ctex`；全英文汇报选 `en`）
+4. **页数预算**：每页约讲 1–1.5 分钟；10 分钟报告控制在 8–12 页内容页，绝不硬塞
 5. **素材清单**：已有图表路径（`img/` 下 PNG/PDF/JPG）、关键公式、核心实验表格数据或待引用的论文
 
 ### 第二步：一键初始化 SHTU-Beamer 工程
@@ -44,37 +44,46 @@ python3 skills/shtu-slides/scripts/shtu_slides.py init <输出目录> \
 ```
 *（安装到业务仓库 `.agents/skills/` 下时，脚本路径调整为 `.agents/skills/shtu-slides/scripts/shtu_slides.py`。）*
 
-### 第三步：编写高质量内容页（`main.tex`）
+### 第三步：编写高质感内容页（`main.tex`）
 严格遵守以下**学术幻灯片排版铁律**：
-1. **一页一核心观点**：`frametitle` 写清本页结论或主题，避免泛泛的“方法介绍 (1)/(2)/(3)”；善用可选副标题 `\begin{frame}{主标题}{副标题}` 补充层次。
-2. **严控信息密度，杜绝大段散文**：
-   - 单页 `itemize` 要点控制在 **3–6 条**（硬上限 8 条），每条尽量 ≤ 2 行，提炼关键词加粗（`\textbf{...}`）。
-   - 若单页内容超过 1 屏，立即拆分为两页或改用 `columns` 左右双栏（左图右文 / 左结论右公式）。
-3. **代码与特殊环境必加 `[fragile]`**：凡帧内包含 `lstlisting`、`verbatim`、`minted` 时，必须写 `\begin{frame}[fragile]{标题}`，否则 Beamer 编译必报神秘错误。
-4. **图表与表格防溢出**：
-   - 图片统一限制尺寸（如 `width=0.9\linewidth, height=0.68\textheight, keepaspectratio`），避免遮挡右下角上科大校徽。
-   - 表格一律使用 `booktabs` 三线表（`\toprule` / `\midrule` / `\bottomrule`），禁止竖线与过宽列；必要时外包 `\resizebox{\linewidth}{!}{...}`。
-5. **章节节律清晰**：默认 `\AtBeginSection[]` 会自动插入上科大红圆角章节过渡页；若为 ≤ 6 页的超短汇报，可在导言区调用 `\disableSectionFrames` 关闭过渡页以保持紧凑。
-6. **善用 `shanghaitech.sty` 内置宏**：
-   - `\makeTitlePage[目录]`（或 `\makeTitlePage[Overview]`）：自动生成无校徽封面 + 带校徽目录页
-   - `\begin{block}{...}` / `\begin{alertblock}{...}` / `\begin{exampleblock}{...}`：分别用于核心定义/定理、关键警示/痛点、示例/实验亮点
-   - `\makeThankYouPage[感谢聆听][欢迎各位老师同学批评指正]`：生成风格统一的致谢尾页
+1. **一页一观点，严控文字密度**：
+   - 单页 `itemize` 要点控制在 **3–6 条**（`audit` 超过 6 条即预警），每条尽量 ≤ 2 行，提炼关键词加粗（`\textbf{...}`）。
+   - 单页可见总字符数控制在 **≤ 360 字符**，底部始终留出充裕呼吸感，绝不撞底页脚。
+   - **避免孤字断行**：短标题或卡片标题如在栏宽下折行成孤零零的 1–2 个字，必须精简标题措辞或手动换行平衡。
+2. **单页最多 1 个高亮 `block`（严禁双灰框堆砌）**：
+   - `block` / `alertblock` / `exampleblock` 一页最多只允许出现 **1 个**（仅用于最核心的定理、公式或警示结论），其余要点直接写在干净白底上。
+   - **绝对禁止**把架构/算法/原理页做成“左右两个塞满纯文字的大灰框”！
+3. **架构与原理页“图优先”（首选原生 TikZ，严防 SVG 白图）**：
+   - 流水线、时序/甘特图、配对拓扑、系统架构等示意图，**第一优先用原生 LaTeX `TikZ` 绘制**（矢量锐利、直接复用 `shanghaitech` 配色、零外部转换风险，参见 [slide-patterns.md](./references/slide-patterns.md)），右侧配 3 条极简短句。
+   - 若必须由 SVG 栅格化为 PNG：**SVG 根节点必须写死像素 `width` 与 `height` 及 `viewBox`**（例如 `width="1200" height="720" viewBox="0 0 1200 720"`），**严禁写 `width="100%"`**（ImageMagick `convert` 遇到相对百分比宽高极易栅格化成纯白空图！）；优先用 `rsvg-convert` 或 `cairosvg`，且**转换后必须立刻视觉检查 PNG 内容**。
+4. **代码与特殊环境必加 `[fragile]`**：凡帧内包含 `lstlisting`、`verbatim`、`minted` 时，必须写 `\begin{frame}[fragile]{标题}`。
+5. **图表与三线表防溢出**：
+   - 图片统一限制高度（如 `width=\linewidth, height=0.68\textheight, keepaspectratio`）。
+   - 表格一律使用 `booktabs` 三线表（`\toprule` / `\midrule` / `\bottomrule`），禁画竖线；过宽时外包 `\resizebox{\linewidth}{!}{...}`。
+6. **章节节律清晰**：默认 `\AtBeginSection[]` 自动插入上科大红圆角章节过渡页；≤ 6 页的超短汇报可在导言区调用 `\disableSectionFrames` 关闭过渡页。
 
-### 第四步：静态体检（`audit`）与编译交付（`build`）
-**每次修改完 `.tex` 后，必须先跑静态体检**：
+### 第四步：静态体检（`audit`）、编译（`build`）与视觉自检（Visual QA）
+1. **编译前静态体检（必须执行）**：
+   ```bash
+   python3 skills/shtu-slides/scripts/shtu_slides.py audit <输出目录>/main.tex
+   ```
+   - `error_count` 必须为 `0`（自动拦截 `linkcolor=shanghaitech` 红底红字 Bug、缺失 `shanghaitech.sty`、断图、未闭合 `frame`、漏写 `[fragile]`）。
+   - 认真处理 `warnings`：`TOO_MANY_BLOCKS`（单页多个灰框）、`DENSE_FRAME_TEXT` / `OVERCROWDED_FRAME`（文字过密撞底）、`SVG_RELATIVE_SIZE`（SVG 百分比宽高白图隐患）、`PLACEHOLDER_TEXT`（残留 `TODO`）。
 
-```bash
-python3 skills/shtu-slides/scripts/shtu_slides.py audit <输出目录>/main.tex
-```
-- 检查 JSON 返回中的 `error_count`（必须为 `0`）：自动拦截缺失 `shanghaitech.sty`、断图路径、未闭合 `frame`、代码块漏写 `[fragile]` 等高频编译错误。
-- 检查 `warning_count`：清理残留占位词（`TODO`/`TBD`）、废弃 `ctexcap` 及拥挤页面（`OVERCROWDED_FRAME` / `LONG_FRAME`）。
+2. **编译 PDF 并导出逐页 PNG 预览**：
+   ```bash
+   python3 skills/shtu-slides/scripts/shtu_slides.py build <输出目录>/main.tex --preview-png
+   ```
+   - 本机装有 `latexmk` / `xelatex` 时自动双遍编译出 `main.pdf`，并在安装了 `pdftoppm` 时同步渲染 `preview/slide-*.png`。
+   - 若本机无 TeX 环境，上传整个目录至 **Overleaf**，在 **Menu → Compiler** 中选择 **`XeLaTeX`** 编译。
 
-**本地编译 PDF**：
-```bash
-python3 skills/shtu-slides/scripts/shtu_slides.py build <输出目录>/main.tex
-```
-- 本机装有 `latexmk` 或 `xelatex` 时，脚本自动执行双遍编译（确保目录与总页码准确）并输出 `main.pdf`。
-- 若当前环境未安装 TeX 发行版，脚本会返回清晰提示：直接将整个目录打包上传至 **Overleaf**，在左上角 **Menu → Compiler** 中选择 **`XeLaTeX`** 即可一键编译出片。
+3. **交付前强制视觉自检（Visual QA，不可跳过！）**：
+   只要本地编译生成了 `main.pdf` / `preview/slide-*.png`（或生成了任何外部 PNG 图表），**交付给用户前必须逐页检查渲染图像**：
+   - [ ] 无空白图 / 纯白栅格化图 / 模糊拉伸图
+   - [ ] 无文字或公式贴近/撞到底部页脚被裁切
+   - [ ] 无标题或卡片标题出现 1–2 字的尴尬孤字断行
+   - [ ] 顶部红色导航栏文字清晰可见（白字红底）
+   - [ ] 原理/架构页图文明快，无纯文字大灰框堆砌
 
 ---
 
@@ -87,7 +96,8 @@ python3 skills/shtu-slides/scripts/shtu_slides.py build <输出目录>/main.tex
 | `\setAuthorName{姓名}` / `\setAuthorEmail{邮箱}` | 设置作者与邮箱（自动排版到封面与左下角页脚） |
 | `\setInstituteName{机构名}` | 设置机构/学院名（默认 `ShanghaiTech University`，兼容 `\setInstitudeName`） |
 | `\setDate{日期}` | 设置封面日期（默认 `\today`） |
-| `\setLogoPath{路径}` / `\setLogoHeight{高度}` | 调整校徽路径（默认 `img/logo.png`）与尺寸（默认 `1.2cm`） |
+| `\setLogoPath{路径}` / `\setTitleLogoHeight{高度}` | 调整封面校徽路径（默认 `img/logo.png`）与高度（默认 `1.5cm`） |
+| `\enableContentLogo` / `\setLogoHeight{高度}` | 可选开启正文页右下角校徽（默认关闭；开启后默认 `0.8cm`） |
 | `\disableSectionFrames` | 关闭 `\AtBeginSection` 自动章节过渡页 |
-| `\makeTitlePage[目录标题]` | 生成封面页 + 目录页（默认 `Overview`） |
+| `\makeTitlePage[目录标题]` | 生成带校徽封面页 + 干净目录页（默认 `Overview`） |
 | `\makeThankYouPage[主标语][副标语]` | 生成居中深红圆角致谢页 |

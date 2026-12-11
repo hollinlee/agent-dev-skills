@@ -1,21 +1,63 @@
 # SHTU-Beamer 常用学术版式配方（`slide-patterns.md`）
 
-以下片段均与 `shanghaitech.sty` 配色和 `16:9` / `4:3` 比例完全兼容，可直接组合进 `main.tex`。
+以下片段均与 `shanghaitech.sty` 扁平配色和 `16:9` / `4:3` 比例完全兼容。
+**核心排版原则**：单页最多 **1 个**高亮 `block`；架构/原理/时序页一律采用「**左图（优先原生 TikZ）+ 右侧 3–4 条极简短句**」，禁止左右堆砌两个大灰框纯文字。
 
 ---
 
-## 1. 左右双栏：左图右文（最常用架构/实验展示）
+## 1. 架构 / 原理页：左侧原生 TikZ 矢量示意图 + 右侧 3 条短句（强烈推荐）
+
+> 导言区按需引入 `\usepackage{tikz}` 与 `\usetikzlibrary{arrows.meta,positioning,shapes.geometric}`。原生 TikZ 矢量锐利、直接复用 `shanghaitech` 主色，彻底规避外部 SVG 栅格化成空白 PNG 的风险。
+
+```latex
+\begin{frame}{核心流水线设计}{三阶段重叠隐藏通信延迟}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.56\textwidth}
+      \centering
+      \begin{tikzpicture}[
+        node distance=0.45cm,
+        stage/.style={rectangle, rounded corners=3pt, draw=shanghaitech, fill=slightgray,
+                      minimum width=4.8cm, minimum height=0.72cm, font=\small\bfseries, align=center},
+        accent/.style={stage, fill=shanghaitech!12, line width=0.9pt},
+        arr/.style={-{Stealth[length=2.2mm]}, thick, color=shanghaitech}
+      ]
+        \node[stage] (s1) {1. 分片调度与负载均衡};
+        \node[accent, below=of s1] (s2) {2. 异步通信与计算重叠};
+        \node[stage, below=of s2] (s3) {3. 无掩码结果合并（LSE）};
+        \draw[arr] (s1) -- (s2);
+        \draw[arr] (s2) -- (s3);
+      \end{tikzpicture}
+      \vspace{0.4em}
+      {\scriptsize\color{sdarkgray} 图 1：端到端异步重叠执行流程示意图}
+    \end{column}
+    \begin{column}{0.40\textwidth}
+      \vspace{0.3em}
+      \begin{itemize}
+        \item \textbf{均衡切分}：按计算量配对分块，消除长尾空闲
+        \item \textbf{隐藏通信}：通信流与计算流异步重叠执行
+        \item \textbf{零额外开销}：合并阶段无需构造显式掩码
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+```
+
+---
+
+## 2. 外部高清图表：左图右文（注意图片高度上限防溢出）
+
+> 若由 SVG 转 PNG，务必在 `<svg>` 根节点写死像素 `width` 与 `height`（严禁 `width="100%"`），转换后必须视觉确认 PNG 非空白。
 
 ```latex
 \begin{frame}{系统整体架构}{核心模块与数据流}
   \begin{columns}[T,onlytextwidth]
-    \begin{column}{0.54\textwidth}
+    \begin{column}{0.56\textwidth}
       \centering
-      \includegraphics[width=\linewidth,height=0.65\textheight,keepaspectratio]{img/architecture.pdf}
+      \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{img/architecture.pdf}
       \vspace{0.3em}
-      {\scriptsize\color{sdarkgray} 图 1：系统端到端处理流水线示意图}
+      {\scriptsize\color{sdarkgray} 图 2：系统端到端处理流水线示意图}
     \end{column}
-    \begin{column}{0.42\textwidth}
+    \begin{column}{0.40\textwidth}
       \begin{itemize}
         \item \textbf{前端解析层}：统一接入多源异构输入
         \item \textbf{核心调度层}：基于优先级队列实现毫秒级分发
@@ -28,7 +70,9 @@
 
 ---
 
-## 2. 定理 / 核心公式块 + 警示对比
+## 3. 核心公式 / 定理页（单 `block` + 干净白底要点）
+
+> 单页仅保留 1 个高亮 `block` 突出公式，下方说明直接写在干净白底上，避免叠加第二个灰框。
 
 ```latex
 \begin{frame}{核心优化目标}
@@ -38,18 +82,19 @@
       \min_{\theta} \; \frac{1}{N}\sum_{i=1}^{N} \ell\bigl(f_\theta(x_i), y_i\bigr) + \lambda \|\theta\|_2^2
     \end{equation}
   \end{block}
-  \vspace{0.4em}
-  \begin{alertblock}{关键瓶颈}
-    当样本分布发生长尾偏移时，标准交叉熵会显著拉低尾部类别召回率。
-  \end{alertblock}
+  \vspace{0.6em}
+  \begin{itemize}
+    \item \textbf{核心瓶颈}：长尾分布下标准交叉熵会显著拉低尾部类别召回率
+    \item \textbf{改进方向}：引入自适应重加权项平衡头尾梯度幅值
+  \end{itemize}
 \end{frame}
 ```
 
 ---
 
-## 3. 学术三线表（`booktabs`）
+## 4. 学术三线表（`booktabs`）
 
-> 严禁画竖线；最优指标用 `\textbf{...}` 或 `\textcolor{shanghaitech}{\textbf{...}}` 突出。
+> 严禁画竖线；最优指标用 `\textcolor{shanghaitech}{\textbf{...}}` 突出。
 
 ```latex
 \begin{frame}{主实验结果对比}{Benchmark 评测（越高越好）}
@@ -65,7 +110,7 @@
     \textbf{Ours (SHTU)} & \textcolor{shanghaitech}{\textbf{88.7}} & \textcolor{shanghaitech}{\textbf{0.87}} & \textbf{12.6} \\
     \bottomrule
   \end{tabular}
-  \vspace{0.6em}
+  \vspace{0.7em}
   \begin{itemize}
     \item 相比最强基线精度提升 \textbf{+4.6\%}，同时推理延迟降低 \textbf{48.6\%}。
   \end{itemize}
@@ -74,20 +119,52 @@
 
 ---
 
-## 4. 代码展示页（必须加 `[fragile]`）
+## 5. 双栏对比页（清爽无框左栏 + 单高亮右栏）
 
-导言区按需引入 `\usepackage{listings}` 与基础配色：
+> 用白底标题 + 分割线呈现基线局限，仅右侧本文方案使用 1 个高亮 `block`，视觉主次分明、告别双灰框笨重感。
 
 ```latex
-% 导言区配置（可选）
+\begin{frame}{现有方案与本文方法对比}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.46\textwidth}
+      {\bfseries\color{sdarkgray} 传统方案局限}
+      \vspace{0.3em}
+      {\color{sbargray}\hrule height 1pt}
+      \vspace{0.5em}
+      \begin{itemize}
+        \item 依赖人工规则，泛化能力差
+        \item 串行处理导致高尾延迟
+        \item 显存峰值随序列长度二次增长
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{本文方案优势}
+        \begin{itemize}
+          \item 端到端自适应建模，零手工调参
+          \item 并行分片执行，吞吐提升 $3.2\times$
+          \item 峰值显存降低 45\%，支持超长上下文
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+```
+
+---
+
+## 6. 代码展示页（必须加 `[fragile]`）
+
+导言区按需引入 `\usepackage{listings}`：
+
+```latex
 \usepackage{listings}
 \lstset{
   basicstyle=\ttfamily\scriptsize,
   keywordstyle=\color{shanghaitech}\bfseries,
   commentstyle=\color{sdarkgray}\itshape,
-  backgroundcolor=\color{slightgray!60},
+  backgroundcolor=\color{slightgray},
   frame=single,
-  rulecolor=\color{slightgray},
+  rulecolor=\color{sbargray},
   breaklines=true
 }
 ```
@@ -106,34 +183,7 @@ def score_candidate(latency_ms: float, accuracy: float) -> float:
 
 ---
 
-## 5. 双栏对比卡片（方案 A vs. 方案 B）
-
-```latex
-\begin{frame}{现有方案与本文方法对比}
-  \begin{columns}[T,onlytextwidth]
-    \begin{column}{0.48\textwidth}
-      \begin{alertblock}{传统方案局限}
-        \begin{itemize}
-          \item 依赖人工规则，泛化能力差
-          \item 串行处理导致高尾延迟
-        \end{itemize}
-      \end{alertblock}
-    \end{column}
-    \begin{column}{0.48\textwidth}
-      \begin{block}{本文方案优势}
-        \begin{itemize}
-          \item 端到端自适应建模，零手工调参
-          \item 并行分片执行，吞吐提升 $3.2\times$
-        \end{itemize}
-      \end{block}
-    \end{column}
-  \end{columns}
-\end{frame}
-```
-
----
-
-## 6. 参考文献页（精简学术风格）
+## 7. 参考文献页（精简学术风格）
 
 ```latex
 \begin{frame}{主要参考文献}
