@@ -15,11 +15,11 @@ description: >-
 
 | 调度角色 (`--role`) | 默认 Worker | Codex OS 沙箱 | 适用场景与动作边界 | 强制状态尾行（脚本自动解析） |
 | :--- | :--- | :--- | :--- | :--- |
-| `explore` | `astra` | `read-only` | 只读代码库摸底、调用链排查、Bug 定位（省主会话上下文；支持 `--shard` 并行侦察、`--task-id` 可省略） | `STATUS: COMPLETED \| BLOCKED_ERROR` |
-| `critique` | `astra` | `read-only` | 只读审阅代码库、资产登记表与 `plan.md` 草案并挑刺 | `VERDICT: APPROVED \| REVISE \| FUNDAMENTAL_DISAGREEMENT` |
+| `explore` | `sol` | `read-only` | 只读代码库摸底、调用链排查、Bug 定位（省主会话上下文；支持 `--shard` 并行侦察、`--task-id` 可省略） | `STATUS: COMPLETED \| BLOCKED_ERROR` |
+| `critique` | `sol` | `read-only` | 只读审阅代码库、资产登记表与 `plan.md` 草案并挑刺 | `VERDICT: APPROVED \| REVISE \| FUNDAMENTAL_DISAGREEMENT` |
 | `implement` | `sol` | `workspace-write` | 严格按已批准 `plan.md` 修改 `allowed_files`、清理 `cleanup_targets`、运行 `fast_checks`（支持 `--shard` 与 `--resume`） | `STATUS: COMPLETED \| BLOCKED_SCOPE_BREACH \| BLOCKED_ERROR` |
 | `quick` | `sol` | `workspace-write` | 轻量有界直派（小修小补、局部 Bug 修复，无须完整 `plan.md`；通过 `--allowed-files` 划定范围，支持 `--resume`、`--task-id` 可省略） | `STATUS: COMPLETED \| BLOCKED_SCOPE_BREACH \| BLOCKED_ERROR` |
-| `review` | `astra` | `read-only` | 在全新无污染上下文中只读核查变更契约与 `git diff` | `VERDICT: PASS \| CHANGES_REQUESTED \| ESCALATE_TO_HUMAN` |
+| `review` | `sol` | `read-only` | 在全新无污染上下文中只读核查变更契约与 `git diff` | `VERDICT: PASS \| CHANGES_REQUESTED \| ESCALATE_TO_HUMAN` |
 
 > 可随时通过 `--agent <name>`、`--profile <name>` 或 `--model <model>` 在单次调用中临时切换目标模型，或在 `.agents/delegate.yaml` 中长期配置自定义 Worker 池。
 

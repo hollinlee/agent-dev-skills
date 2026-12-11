@@ -39,7 +39,7 @@ python3 skills/dev-plan/scripts/init_task.py --task-id <task-id> --title "<任�
 - **方案正文（面向人类阅读）**：聚焦讲清**外部行为变化**、**核心架构权衡**、**全局配置/样式复用映射**以及**明确不做的边界（Out of Scope）**——严禁往 `plan.md` 里倾倒几百行实现伪代码。
 
 ### 第四步：调度独立只读模型挑刺（`--role critique`）
-将起草好的 `plan.md` 派发给运行在操作系统只读沙箱中的评审 Worker（默认 `astra`，可在 `.agents/delegate.yaml` 配置）进行独立审视：
+将起草好的 `plan.md` 派发给运行在操作系统只读沙箱中的评审 Worker（默认 `sol`，可在 `.agents/delegate.yaml` 配置）进行独立审视：
 
 ```bash
 python3 skills/dev-delegate/scripts/codex_dispatch.py run \

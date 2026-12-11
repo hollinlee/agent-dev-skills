@@ -26,15 +26,14 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "timeout_seconds": 900,
     "max_rework_rounds": 2,
     "agents": {
-        "astra": {"profile": "astra", "model": "", "extra_args": []},
         "sol": {"profile": "sol", "model": "", "extra_args": []},
     },
     "roles": {
-        "explore": {"agent": "astra", "sandbox": "read-only"},
-        "critique": {"agent": "astra", "sandbox": "read-only"},
+        "explore": {"agent": "sol", "sandbox": "read-only"},
+        "critique": {"agent": "sol", "sandbox": "read-only"},
         "implement": {"agent": "sol", "sandbox": "workspace-write"},
         "quick": {"agent": "sol", "sandbox": "workspace-write"},
-        "review": {"agent": "astra", "sandbox": "read-only"},
+        "review": {"agent": "sol", "sandbox": "read-only"},
     },
 }
 
@@ -976,7 +975,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Resume previous implement/quick thread (or shard thread) for this task.",
     )
-    run_p.add_argument("--agent", help="Override logical worker name from delegate.yaml (e.g. astra, sol, or custom).")
+    run_p.add_argument("--agent", help="Override logical worker name from delegate.yaml (e.g. sol or custom).")
     run_p.add_argument("--profile", help="Override codex --profile.")
     run_p.add_argument("--model", help="Override codex --model.")
     run_p.add_argument("--timeout", type=int, help="Timeout in seconds.")

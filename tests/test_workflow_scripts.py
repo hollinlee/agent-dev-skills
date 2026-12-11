@@ -378,7 +378,6 @@ if out_path:
         call_log = Path(self.tmp.name) / "codex_calls.json"
         codex_home = Path(self.tmp.name) / "codex-home"
         codex_home.mkdir()
-        (codex_home / "astra.config.toml").write_text('model = "gpt-astra"\n', encoding="utf-8")
         (codex_home / "sol.config.toml").write_text('model = "sol"\n', encoding="utf-8")
 
         base_env = {
@@ -392,16 +391,16 @@ if out_path:
         self.assertEqual(doc.returncode, 0, doc.stdout)
         doc_json = json.loads(doc.stdout)
         self.assertTrue(doc_json["ok"])
-        self.assertEqual(doc_json["discovered_codex_profiles"], ["astra", "sol"])
+        self.assertEqual(doc_json["discovered_codex_profiles"], ["sol"])
 
         # Legacy inline [profiles.*] in config.toml should emit an explicit migration warning
-        (codex_home / "config.toml").write_text("[profiles.astra]\n", encoding="utf-8")
+        (codex_home / "config.toml").write_text("[profiles.sol]\n", encoding="utf-8")
         doc_legacy = json.loads(run_py(DISPATCH_SCRIPT, "doctor", cwd=self.proj, env=base_env).stdout)
         self.assertFalse(doc_legacy["ok"])
         self.assertTrue(any("Deprecated inline `[profiles.*]`" in w for w in doc_legacy["warnings"]))
         (codex_home / "config.toml").unlink()
 
-        # 2. Critique role -> uses profile `astra` and `--sandbox read-only`
+        # 2. Critique role -> uses profile `sol` and `--sandbox read-only`
         crit = run_py(
             DISPATCH_SCRIPT,
             "run",
@@ -437,7 +436,7 @@ if out_path:
         sol_thread = json.loads(imp1.stdout)["thread_id"]
         self.assertEqual(sol_thread, "thread-sol-2")
 
-        # 4. Review Round 1 -> `CHANGES_REQUESTED` (astra runs fresh read-only, thread-astra-3)
+        # 4. Review Round 1 -> `CHANGES_REQUESTED` (review runs fresh read-only, thread-sol-3)
         rev1 = run_py(
             DISPATCH_SCRIPT,
             "run",
@@ -453,7 +452,7 @@ if out_path:
         self.assertEqual(rev1.returncode, 0)
         self.assertFalse(json.loads(rev1.stdout)["escalate_to_human"])
 
-        # 5. Rework #1 (`--resume`) -> MUST resume `thread-sol-2` (NOT astra's thread-astra-3!)
+        # 5. Rework #1 (`--resume`) -> MUST resume `thread-sol-2` (NOT review's thread-sol-3!)
         imp2 = run_py(
             DISPATCH_SCRIPT,
             "run",
@@ -539,7 +538,6 @@ if out_path:
         call_log = Path(self.tmp.name) / "parallel_calls.json"
         codex_home = Path(self.tmp.name) / "codex-home-par"
         codex_home.mkdir()
-        (codex_home / "astra.config.toml").write_text('model = "gpt-astra"\n', encoding="utf-8")
         (codex_home / "sol.config.toml").write_text('model = "sol"\nmodel_reasoning_effort = "medium"\n', encoding="utf-8")
 
         env_sol = {
@@ -647,7 +645,6 @@ if out_path:
         call_log = Path(self.tmp.name) / "superagent_calls.json"
         codex_home = Path(self.tmp.name) / "codex-home-super"
         codex_home.mkdir()
-        (codex_home / "astra.config.toml").write_text('model = "review-model"\n', encoding="utf-8")
         (codex_home / "sol.config.toml").write_text('model = "coding-model"\n', encoding="utf-8")
 
         base_env = {

@@ -16,7 +16,7 @@
 | 角色 | 承担者 | 职责边界 |
 | :--- | :--- | :--- |
 | **Superagent（总指挥）** | **当前对话模型**（模型无关） | 理解需求、与人类对齐（Human Gate 1/2）、起草 `plan.md`、维护资产登记表、运行确定性门禁脚本、汇总 Worker 结果并裁决。**不直接手写业务源码。** |
-| **只读侦察 / 评审 Worker** | `dev-delegate` 调度（默认 `astra`，`read-only`） | 大范围代码库只读调研（`explore`）、方案挑刺（`critique`）、独立代码审查（`review`），在 OS 沙箱层锁死写权限。 |
+| **只读侦察 / 评审 Worker** | `dev-delegate` 调度（默认 `sol`，`read-only`） | 大范围代码库只读调研（`explore`）、方案挑刺（`critique`）、独立代码审查（`review`），在 OS 沙箱层锁死写权限。 |
 | **受控编码 Worker** | `dev-delegate` 调度（默认 `sol`，`workspace-write`） | 按 `plan.md` 受控实现（`implement`）、多模块并发分片施工（`--shard`）以及无须完整规划的轻量有界修改（`quick`）。 |
 
 ---
@@ -36,23 +36,15 @@
 
 ## 快速上手
 
-### 1. 配置 `codex-cli` 的独立 Worker Profile（默认示例：`astra` 与 `sol`）
-按照新版 `codex-cli` 官方规范，Profile 使用位于 `~/.codex/`（或 `$CODEX_HOME/`）下的独立 `<name>.config.toml` 覆盖层文件（不再使用已废弃的 `[profiles.*]` 内联表写法）。你可以沿用默认的 `astra` / `sol` 命名，或在 `.agents/delegate.yaml` 中自由新增和绑定任意模型：
+### 1. 配置 `codex-cli` 的独立 Worker Profile（默认示例：`sol`）
+按照新版 `codex-cli` 官方规范，Profile 使用位于 `~/.codex/`（或 `$CODEX_HOME/`）下的独立 `<name>.config.toml` 覆盖层文件（不再使用已废弃的 `[profiles.*]` 内联表写法）。你可以沿用默认的 `sol` 命名，或在 `.agents/delegate.yaml` 中自由新增和绑定任意模型：
 
-**`~/.codex/astra.config.toml`**（用于只读调研、方案挑刺与独立 Code Review）：
+**`~/.codex/sol.config.toml`**（默认用于只读调研、方案挑刺、独立 Code Review 及受控代码实现）：
 ```toml
-model = "your-review-model"  # 替换为你实际用于调研与评审的模型名
-model_reasoning_effort = "high"
-sandbox_mode = "read-only"
-```
-
-**`~/.codex/sol.config.toml`**（用于受控代码实现与轻量直派）：
-```toml
-model = "your-coding-model"  # 替换为你实际用于代码实现的模型名
+model = "your-worker-model"  # 替换为你实际使用的 Codex 模型名
 model_reasoning_effort = "medium"
-sandbox_mode = "workspace-write"
 ```
-> **推理强度建议（评审/调研 `high` + 编码 `medium`）**：架构权衡、根因排查与独立挑刺由 `high` 强度模型把关；编码 Worker 显式设为 `medium` 可防止隐式继承全局 `high` 配置，兼顾编码速度、Token 成本与契约服从度（避免在写业务代码或 UI 时“想太多、擅自加戏”）。
+> **按角色分流建议**：默认所有角色统一使用 `sol`（由 `dev-delegate` 在调用时通过 `--sandbox read-only` / `workspace-write` 按角色自动施加 OS 沙箱隔离）；若需为评审/调研单独使用更高推理强度的模型，可在 `~/.codex/` 新增独立 Profile 并在 `.agents/delegate.yaml` 中将 `explore` / `critique` / `review` 指向该 Worker。
 *(调用时 `dev-delegate` 会通过 `codex exec --profile <name>` 自动叠加到基础 `~/.codex/config.toml` 之上；如果不拆独立 Profile 文件，也可以直接在目标项目的 `.agents/delegate.yaml` 中将 `profile` 置空并填写 `model` 字段。)*
 
 ### 2. 安装 Skills

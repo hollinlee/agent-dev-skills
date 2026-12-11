@@ -32,7 +32,7 @@ python3 skills/dev-review/scripts/verify_gate.py --task-id <task-id>
 - 若修复确实需要改动 `allowed_files` 之外的文件，**立即停机请示人类**批准扩大契约范围。
 
 ### 第二步：调度独立只读 Code Review（`--role review`）
-当静态门禁返回 `"ok": true` 后，启动全新的只读评审 Worker（默认 `astra`）审查当前 `git diff`：
+当静态门禁返回 `"ok": true` 后，启动全新的只读评审 Worker（默认 `sol`）审查当前 `git diff`：
 
 ```bash
 python3 skills/dev-delegate/scripts/codex_dispatch.py run \

@@ -9,12 +9,7 @@ timeout_seconds: 900
 max_rework_rounds: 2
 
 agents:
-  # 默认示例 Worker：高推理强度只读分析/审查模型（可按你的模型习惯重命名或新增）
-  astra:
-    profile: "astra"      # 传递为 `codex exec --profile astra`（留空 "" 则不传）
-    model: ""             # 可选覆盖：传递为 `codex exec --model <model>`
-    extra_args: []        # 可选附加参数，例如 ["-c", "model_reasoning_effort=\"high\""]
-  # 默认示例 Worker：均衡型代码实现模型
+  # 默认示例 Worker：统一承担只读调研/评审与代码实现（可按需在下方新增自定义 Worker 分流）
   sol:
     profile: "sol"        # 传递为 `codex exec --profile sol`（推荐在 sol.config.toml 中设 model_reasoning_effort = "medium"）
     model: ""             # 可选覆盖：传递为 `codex exec --model <model>`
@@ -22,10 +17,10 @@ agents:
 
 roles:
   explore:                # 只读代码库调研、调用链摸底、Bug 定位（省主会话上下文）
-    agent: "astra"
+    agent: "sol"
     sandbox: "read-only"
   critique:               # 方案契约（plan.md）独立挑刺
-    agent: "astra"
+    agent: "sol"
     sandbox: "read-only"
   implement:              # 按已批准 plan.md 受控写代码与清理死代码
     agent: "sol"
@@ -34,5 +29,5 @@ roles:
     agent: "sol"
     sandbox: "workspace-write"
   review:                 # 独立只读 Code Review
-    agent: "astra"
+    agent: "sol"
     sandbox: "read-only"
