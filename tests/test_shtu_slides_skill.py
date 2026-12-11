@@ -77,6 +77,7 @@ class ShtuSlidesSkillTest(unittest.TestCase):
         self.assertNotIn("linkcolor=shanghaitech", sty_text)
         self.assertIn("shadow=false", sty_text)
         self.assertIn(r"\shtucontentlogofalse", sty_text)
+        self.assertIn(r"\def\shtu@thankyou@opt#1[#2]", sty_text)
 
         audit_zh = run_py(SLIDES_SCRIPT, "audit", str(zh_dir / "main.tex"), cwd=self.root)
         self.assertEqual(audit_zh.returncode, 0, audit_zh.stdout)
@@ -151,6 +152,13 @@ class ShtuSlidesSkillTest(unittest.TestCase):
             ),
             encoding="utf-8",
         )
+        # Simulate an outdated shanghaitech.sty with the buggy thank-you macro
+        sty_broken = deck / "shanghaitech.sty"
+        sty_broken.write_text(
+            sty_broken.read_text(encoding="utf-8") + "\n\\@ifnextchar[{\\shtu@thankyou{#1}}{}\n",
+            encoding="utf-8",
+        )
+
         res = run_py(SLIDES_SCRIPT, "audit", str(bad_tex), cwd=self.root)
         self.assertEqual(res.returncode, 1)
         report = json.loads(res.stdout)
@@ -158,6 +166,7 @@ class ShtuSlidesSkillTest(unittest.TestCase):
         err_codes = {e["code"] for e in report["errors"]}
         warn_codes = {w["code"] for w in report["warnings"]}
         self.assertIn("UNSAFE_LINKCOLOR", err_codes)
+        self.assertIn("OUTDATED_THANKYOU_MACRO", err_codes)
         self.assertIn("MISSING_FRAGILE_OPTION", err_codes)
         self.assertIn("MISSING_IMAGE", err_codes)
         self.assertIn("UNCLOSED_FRAME", err_codes)

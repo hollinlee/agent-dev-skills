@@ -7,26 +7,28 @@
 
 ## 1. 架构 / 原理页：左侧原生 TikZ 矢量示意图 + 右侧 3 条短句（强烈推荐）
 
-> 导言区按需引入 `\usepackage{tikz}` 与 `\usetikzlibrary{arrows.meta,positioning,shapes.geometric}`。原生 TikZ 矢量锐利、直接复用 `shanghaitech` 主色，彻底规避外部 SVG 栅格化成空白 PNG 的风险。
+> 导言区按需引入 `\usepackage{tikz}` 与 `\usetikzlibrary{arrows.meta,positioning,shapes.geometric}`。
+> **防文字穿框/遮挡铁律**：所有文字直接放进带 `fill` / `draw` + `inner xsep=8pt, inner ysep=5pt` 的 `\node` 让边框**自动贴合文字**，不要手画固定小框去套字；外层用 `\resizebox{\linewidth}{!}{...}` 统一等比适配栏宽，箭头标签控制在 2–6 字并加 `fill=white`。
 
 ```latex
 \begin{frame}{核心流水线设计}{三阶段重叠隐藏通信延迟}
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.56\textwidth}
       \centering
+      \resizebox{\linewidth}{!}{%
       \begin{tikzpicture}[
-        node distance=0.45cm,
+        node distance=0.65cm,
         stage/.style={rectangle, rounded corners=3pt, draw=shanghaitech, fill=slightgray,
-                      minimum width=4.8cm, minimum height=0.72cm, font=\small\bfseries, align=center},
+                      inner xsep=10pt, inner ysep=6pt, font=\small\bfseries, align=center},
         accent/.style={stage, fill=shanghaitech!12, line width=0.9pt},
         arr/.style={-{Stealth[length=2.2mm]}, thick, color=shanghaitech}
       ]
         \node[stage] (s1) {1. 分片调度与负载均衡};
         \node[accent, below=of s1] (s2) {2. 异步通信与计算重叠};
         \node[stage, below=of s2] (s3) {3. 无掩码结果合并（LSE）};
-        \draw[arr] (s1) -- (s2);
-        \draw[arr] (s2) -- (s3);
-      \end{tikzpicture}
+        \draw[arr] (s1) -- node[right=2pt, font=\scriptsize, color=sdarkgray] {均衡分块} (s2);
+        \draw[arr] (s2) -- node[right=2pt, font=\scriptsize, color=sdarkgray] {零额外开销} (s3);
+      \end{tikzpicture}}
       \vspace{0.4em}
       {\scriptsize\color{sdarkgray} 图 1：端到端异步重叠执行流程示意图}
     \end{column}

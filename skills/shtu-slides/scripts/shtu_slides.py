@@ -278,6 +278,14 @@ def audit_tex_file(
                     "message": "`shanghaitech.sty` sets `linkcolor=shanghaitech`, causing invisible red-on-red text in top nav bar. Use `linkcolor=.` instead.",
                 }
             )
+        if r"\@ifnextchar[{\shtu@thankyou{#1}}" in sty_clean:
+            errors.append(
+                {
+                    "code": "OUTDATED_THANKYOU_MACRO",
+                    "line": 1,
+                    "message": "`shanghaitech.sty` has the buggy `\\makeThankYouPage` optional-arg macro that splits `[subtitle]` onto an extra blank slide. Update `shanghaitech.sty` from skill assets.",
+                }
+            )
 
     for idx, line in enumerate(clean_lines, start=1):
         if re.search(r"linkcolor\s*=\s*shanghaitech\b", line):

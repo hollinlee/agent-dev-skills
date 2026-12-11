@@ -37,9 +37,50 @@
 \setbeamertemplate{section in toc}[square]
 \setbeamertemplate{subsection in toc}[square]
 
-% --- Modern Flat Blocks (no heavy drop shadows) ---
+% --- Modern Flat Blocks & Balanced Editorial Title Page ---
 \setbeamertemplate{blocks}[rounded][shadow=false]
-\setbeamertemplate{title page}[default][colsep=-4bp,rounded=true,shadow=false]
+
+% Custom balanced editorial title page: eliminates the top-heavy solid red brick,
+% pairing crisp crimson typography with a left-metadata / right-crest footer block.
+\defbeamertemplate*{title page}{shtu}[1][]{%
+  \vfill
+  \begin{minipage}{\textwidth}
+    \raggedright
+    {\usebeamerfont{title}\Large\bfseries\color{shanghaitech}\inserttitle\par}%
+    \ifx\insertsubtitle\@empty\else%
+      \vspace{0.55em}%
+      {\usebeamerfont{subtitle}\normalsize\color{sdarkgray}\insertsubtitle\par}%
+    \fi%
+    \vspace{0.9em}%
+    {\color{shanghaitech}\hrule height 1.4pt}%
+    \vspace{1.35em}%
+    \begin{columns}[c,onlytextwidth]
+      \begin{column}{0.72\textwidth}
+        \raggedright
+        \ifx\authorname\@empty%
+          {\usebeamerfont{author}\normalsize\bfseries\color{black}\insertauthor\par}%
+        \else%
+          {\usebeamerfont{author}\normalsize\bfseries\color{black}\authorname\par}%
+          \ifx\authoremail\@empty\else%
+            \vspace{0.2em}%
+            {\small\ttfamily\color{sdarkgray}\authoremail\par}%
+          \fi%
+        \fi%
+        \vspace{0.7em}%
+        {\usebeamerfont{institute}\small\color{sdarkgray}\institutename\par}%
+        \vspace{0.2em}%
+        {\usebeamerfont{date}\small\color{sdarkgray}\insertdate\par}%
+      \end{column}
+      \begin{column}{0.26\textwidth}
+        \raggedleft
+        \IfFileExists{\shtulogopath}{%
+          \includegraphics[height=\shtutitlelogoheight]{\shtulogopath}%
+        }{}%
+      \end{column}
+    \end{columns}
+  \end{minipage}
+  \vfill
+}
 
 \setbeamercolor{block title}{bg=shanghaitech,fg=white}
 \setbeamercolor{block body}{bg=slightgray,fg=black}
@@ -87,7 +128,7 @@
 % and never collide with right-column text or figures.
 \newcommand{\shtulogopath}{img/logo.png}
 \newcommand{\setLogoPath}[1]{\renewcommand{\shtulogopath}{#1}}
-\newcommand{\shtutitlelogoheight}{1.5cm}
+\newcommand{\shtutitlelogoheight}{2.0cm}
 \newcommand{\setTitleLogoHeight}[1]{\renewcommand{\shtutitlelogoheight}{#1}}
 \newcommand{\shtulogoheight}{0.8cm}
 \newcommand{\setLogoHeight}[1]{\renewcommand{\shtulogoheight}{#1}}
@@ -117,10 +158,13 @@
   \ifshtusectionframes
     \begin{frame}
       \vfill
-      \centering
-      \begin{beamercolorbox}[sep=10pt,center,shadow=false,rounded=true]{title}
-        \usebeamerfont{title}\insertsectionhead\par%
-      \end{beamercolorbox}
+      \begin{minipage}{0.9\textwidth}
+        {\small\bfseries\color{sdarkgray} SECTION \thesection\par}
+        \vspace{0.35em}
+        {\LARGE\bfseries\color{shanghaitech}\insertsectionhead\par}
+        \vspace{0.6em}
+        {\color{shanghaitech}\rule{0.35\textwidth}{1.5pt}}
+      \end{minipage}
       \vfill
     \end{frame}
   \fi
@@ -130,9 +174,6 @@
 % Usage: \makeTitlePage            (defaults to "Overview")
 %        \makeTitlePage[目录]      (custom TOC title)
 \newcommand{\makeTitlePage}[1][Overview]{%
-  \IfFileExists{\shtulogopath}{%
-    \titlegraphic{\includegraphics[height=\shtutitlelogoheight]{\shtulogopath}}%
-  }{}%
   \begin{frame}[plain]
     \titlepage
   \end{frame}
@@ -157,16 +198,17 @@
   \begin{frame}
     \vfill
     \centering
-    \begin{beamercolorbox}[sep=12pt,center,shadow=false,rounded=true]{title}
-      \usebeamerfont{title}#1\par%
-    \end{beamercolorbox}
+    {\LARGE\bfseries\color{shanghaitech}#1\par}
+    \vspace{0.6em}
+    {\color{shanghaitech}\rule{0.28\textwidth}{1.4pt}\par}
     \ifx&#2&\else
-      \vspace{1.2em}
+      \vspace{0.9em}
       {\large\color{sdarkgray}#2\par}
     \fi
     \vfill
   \end{frame}
 }
+\def\shtu@thankyou@opt#1[#2]{\shtu@thankyou{#1}{#2}}
 \newcommand{\makeThankYouPage}[1][Thank You!]{%
-  \@ifnextchar[{\shtu@thankyou{#1}}{\shtu@thankyou{#1}[]}%
+  \@ifnextchar[{\shtu@thankyou@opt{#1}}{\shtu@thankyou{#1}{}}%
 }
