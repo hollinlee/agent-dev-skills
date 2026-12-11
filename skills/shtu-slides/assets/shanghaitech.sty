@@ -1,0 +1,152 @@
+% shanghaitech.sty - ShanghaiTech University Beamer Theme
+% Adapted and modernized from https://github.com/piaozhx/SHTU-Beamer
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{shanghaitech}[2026/12/11 ShanghaiTech University Beamer Theme]
+
+\usetheme{CambridgeUS}
+
+\RequirePackage{graphicx}
+\RequirePackage{amsmath,amssymb}
+\RequirePackage{booktabs}
+\RequirePackage{hyperref}
+
+% --- Color Palette (ShanghaiTech Crimson + Neutral Grays) ---
+\definecolor{shanghaitech}{rgb}{0.651, 0, 0.011}        % #A60003
+\definecolor{shanghaitechdark}{rgb}{0.48, 0, 0.01}      % #7A0003
+\definecolor{slightgray}{rgb}{0.9255, 0.9255, 0.9255}   % #ECECEC
+\definecolor{sdarkgray}{rgb}{0.25, 0.25, 0.25}          % #404040
+
+% --- Core Beamer Color Overrides ---
+\setbeamercolor{structure}{fg=shanghaitech}
+\setbeamercolor{frametitle}{bg=white,fg=shanghaitech}
+\setbeamercolor{framesubtitle}{fg=sdarkgray}
+\setbeamercolor{title}{fg=white,bg=shanghaitech}
+\setbeamercolor{palette primary}{bg=slightgray,fg=shanghaitech}
+\setbeamercolor{palette secondary}{bg=slightgray,fg=shanghaitech}
+\setbeamercolor{palette tertiary}{bg=shanghaitech,fg=white}
+\setbeamercolor{palette quaternary}{bg=shanghaitech,fg=white}
+\setbeamercolor{section in head/foot}{bg=shanghaitech,fg=white}
+\setbeamercolor{subsection in head/foot}{bg=slightgray,fg=shanghaitech}
+\setbeamercolor{author in head/foot}{bg=shanghaitech,fg=white}
+\setbeamercolor{title in head/foot}{bg=slightgray!60!white,fg=shanghaitech}
+\setbeamercolor{date in head/foot}{bg=slightgray,fg=shanghaitech}
+
+\setbeamercolor{section number projected}{bg=shanghaitech,fg=white}
+\setbeamercolor{subsection number projected}{bg=shanghaitech,fg=white}
+\setbeamertemplate{section in toc}[square]
+\setbeamertemplate{subsection in toc}[square]
+
+\setbeamercolor{block title}{bg=shanghaitech,fg=white}
+\setbeamercolor{block body}{bg=slightgray,fg=black}
+\setbeamercolor{block title alerted}{bg=shanghaitechdark,fg=white}
+\setbeamercolor{block body alerted}{bg=shanghaitech!8!white,fg=black}
+\setbeamercolor{block title example}{bg=sdarkgray,fg=white}
+\setbeamercolor{block body example}{bg=slightgray!70!white,fg=black}
+
+\setbeamertemplate{itemize item}{\color{shanghaitech}$\blacksquare$}
+\setbeamertemplate{itemize subitem}{\color{orange}$\blacktriangleright$}
+\setbeamertemplate{itemize subsubitem}{\color{sdarkgray}$\bullet$}
+\setbeamertemplate{navigation symbols}{}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=shanghaitech,
+  urlcolor=shanghaitech,
+  citecolor=shanghaitech
+}
+
+% --- Metadata Helpers (compatible with original SHTU-Beamer macros) ---
+\newcommand{\shtu@shorttitle}{}
+\newcommand{\setTitle}[2][]{%
+  \ifx&#1&%
+    \title{#2}%
+  \else%
+    \title[#1]{#2}%
+  \fi%
+}
+\newcommand{\setSubtitle}[1]{\subtitle{#1}}
+
+\newcommand{\authorname}{}
+\newcommand{\setAuthorName}[1]{\renewcommand{\authorname}{#1}}
+
+\newcommand{\authoremail}{}
+\newcommand{\setAuthorEmail}[1]{\renewcommand{\authoremail}{#1}}
+
+\newcommand{\institutename}{ShanghaiTech University}
+\newcommand{\setInstituteName}[1]{\renewcommand{\institutename}{#1}}
+% Backwards-compatible typo alias from upstream SHTU-Beamer
+\newcommand{\setInstitudeName}[1]{\renewcommand{\institutename}{#1}}
+
+\newcommand{\shtulogopath}{img/logo.png}
+\newcommand{\setLogoPath}[1]{\renewcommand{\shtulogopath}{#1}}
+\newcommand{\shtulogoheight}{1.2cm}
+\newcommand{\setLogoHeight}[1]{\renewcommand{\shtulogoheight}{#1}}
+
+\author[\authorname]{%
+  \texorpdfstring{%
+    \authorname%
+    \ifx\authoremail\@empty\else\newline{\small\texttt{\authoremail}}\fi%
+  }{\authorname}%
+}
+\institute[\authoremail]{\institutename}
+\date[\institutename]{\today}
+\newcommand{\setDate}[1]{\date[\institutename]{#1}}
+
+% --- Optional Section Divider Frames ---
+\newif\ifshtusectionframes
+\shtusectionframestrue
+\newcommand{\disableSectionFrames}{\shtusectionframesfalse}
+\newcommand{\enableSectionFrames}{\shtusectionframestrue}
+
+\AtBeginSection[]{%
+  \ifshtusectionframes
+    \begin{frame}
+      \vfill
+      \centering
+      \begin{beamercolorbox}[sep=10pt,center,shadow=true,rounded=true]{title}
+        \usebeamerfont{title}\insertsectionhead\par%
+      \end{beamercolorbox}
+      \vfill
+    \end{frame}
+  \fi
+}
+
+% --- Title + Overview Page Helper ---
+% Usage: \makeTitlePage            (defaults to "Overview")
+%        \makeTitlePage[目录]      (custom TOC title)
+\newcommand{\makeTitlePage}[1][Overview]{%
+  \begin{frame}[plain]
+    \titlepage
+  \end{frame}
+
+  \IfFileExists{\shtulogopath}{%
+    \logo{\includegraphics[height=\shtulogoheight]{\shtulogopath}}%
+  }{}%
+
+  \section*{#1}
+  \begin{frame}{#1}
+    \tableofcontents[hideallsubsections]
+  \end{frame}
+}
+
+% --- Closing Thank-You Frame Helper ---
+% Usage: \makeThankYouPage
+%        \makeThankYouPage[感谢聆听]
+%        \makeThankYouPage[感谢聆听][欢迎各位老师同学批评指正]
+\newcommand{\shtu@thankyou}[2]{%
+  \begin{frame}
+    \vfill
+    \centering
+    \begin{beamercolorbox}[sep=12pt,center,shadow=true,rounded=true]{title}
+      \usebeamerfont{title}#1\par%
+    \end{beamercolorbox}
+    \ifx&#2&\else
+      \vspace{1.2em}
+      {\large\color{sdarkgray}#2\par}
+    \fi
+    \vfill
+  \end{frame}
+}
+\newcommand{\makeThankYouPage}[1][Thank You!]{%
+  \@ifnextchar[{\shtu@thankyou{#1}}{\shtu@thankyou{#1}[]}%
+}

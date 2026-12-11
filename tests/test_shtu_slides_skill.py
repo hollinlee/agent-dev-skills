@@ -1,0 +1,192 @@
+import json
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Dict, Optional
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SLIDES_SCRIPT = REPO_ROOT / "skills" / "shtu-slides" / "scripts" / "shtu_slides.py"
+
+
+def run_py(
+    script: Path,
+    *args: str,
+    cwd: Path,
+    env: Optional[Dict[str, str]] = None,
+) -> subprocess.CompletedProcess:
+    merged_env = os.environ.copy()
+    if env:
+        merged_env.update(env)
+    return subprocess.run(
+        [sys.executable, str(script), *args],
+        cwd=str(cwd),
+        env=merged_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+class ShtuSlidesSkillTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_init_scaffolds_zh_169_and_en_43_decks_that_pass_audit(self) -> None:
+        zh_dir = self.root / "deck-zh"
+        res_zh = run_py(
+            SLIDES_SCRIPT,
+            "init",
+            str(zh_dir),
+            "--title",
+            "多智能体系统安全研究",
+            "--short-title",
+            "MAS 安全研究",
+            "--subtitle",
+            "组会进展汇报",
+            "--author",
+            "Hollin",
+            "--email",
+            "hollin@shanghaitech.edu.cn",
+            cwd=self.root,
+        )
+        self.assertEqual(res_zh.returncode, 0, res_zh.stderr or res_zh.stdout)
+        init_zh = json.loads(res_zh.stdout)
+        self.assertTrue(init_zh["ok"])
+        self.assertTrue((zh_dir / "shanghaitech.sty").is_file())
+        self.assertTrue((zh_dir / "img" / "logo.png").is_file())
+        self.assertTrue((zh_dir / "Makefile").is_file())
+        self.assertTrue((zh_dir / ".gitignore").is_file())
+
+        tex_zh = (zh_dir / "main.tex").read_text(encoding="utf-8")
+        self.assertIn(r"\documentclass[aspectratio=169]{beamer}", tex_zh)
+        self.assertIn(r"\usepackage[UTF8]{ctex}", tex_zh)
+        self.assertIn(r"\setTitle[MAS 安全研究]{多智能体系统安全研究}", tex_zh)
+        self.assertIn(r"\setInstituteName{ShanghaiTech University}", tex_zh)
+
+        audit_zh = run_py(SLIDES_SCRIPT, "audit", str(zh_dir / "main.tex"), cwd=self.root)
+        self.assertEqual(audit_zh.returncode, 0, audit_zh.stdout)
+        audit_zh_json = json.loads(audit_zh.stdout)
+        self.assertTrue(audit_zh_json["ok"])
+        self.assertEqual(audit_zh_json["error_count"], 0)
+        self.assertEqual(audit_zh_json["warning_count"], 0)
+
+        # English 4:3 deck should omit ctex and use aspectratio=43
+        en_dir = self.root / "deck-en"
+        res_en = run_py(
+            SLIDES_SCRIPT,
+            "init",
+            str(en_dir),
+            "--title",
+            "Efficient Systems for AI",
+            "--author",
+            "Hollin",
+            "--aspect",
+            "43",
+            "--lang",
+            "en",
+            cwd=self.root,
+        )
+        self.assertEqual(res_en.returncode, 0, res_en.stderr or res_en.stdout)
+        tex_en = (en_dir / "main.tex").read_text(encoding="utf-8")
+        self.assertIn(r"\documentclass[aspectratio=43]{beamer}", tex_en)
+        self.assertNotIn("ctex", tex_en)
+
+        audit_en = run_py(SLIDES_SCRIPT, "audit", str(en_dir / "main.tex"), cwd=self.root)
+        self.assertEqual(audit_en.returncode, 0, audit_en.stdout)
+
+    def test_audit_catches_missing_fragile_missing_image_unclosed_frame_and_warnings(self) -> None:
+        deck = self.root / "broken-deck"
+        run_py(SLIDES_SCRIPT, "init", str(deck), "--title", "Broken Deck", cwd=self.root)
+        bad_tex = deck / "main.tex"
+        bad_tex.write_text(
+            "\n".join(
+                [
+                    r"\documentclass[aspectratio=169]{beamer}",
+                    r"\usepackage[UTF8]{ctexcap}",
+                    r"\usepackage{shanghaitech}",
+                    r"\begin{document}",
+                    r"\begin{frame}{Code Without Fragile}",
+                    r"\begin{lstlisting}",
+                    r"print('hi')",
+                    r"\end{lstlisting}",
+                    r"\includegraphics{img/does-not-exist.png}",
+                    r"\end{frame}",
+                    r"\begin{frame}{Overcrowded Frame}",
+                    r"TODO: replace this later",
+                    r"\begin{itemize}",
+                    *[f"\\item Bullet {i}" for i in range(1, 10)],
+                    r"\end{itemize}",
+                    r"\end{frame}",
+                    r"\begin{frame}{Unclosed}",
+                    r"Oops",
+                    r"\end{document}",
+                ]
+            ),
+            encoding="utf-8",
+        )
+        res = run_py(SLIDES_SCRIPT, "audit", str(bad_tex), cwd=self.root)
+        self.assertEqual(res.returncode, 1)
+        report = json.loads(res.stdout)
+        self.assertFalse(report["ok"])
+        err_codes = {e["code"] for e in report["errors"]}
+        warn_codes = {w["code"] for w in report["warnings"]}
+        self.assertIn("MISSING_FRAGILE_OPTION", err_codes)
+        self.assertIn("MISSING_IMAGE", err_codes)
+        self.assertIn("UNCLOSED_FRAME", err_codes)
+        self.assertIn("DEPRECATED_CTEXCAP", warn_codes)
+        self.assertIn("PLACEHOLDER_TEXT", warn_codes)
+        self.assertIn("OVERCROWDED_FRAME", warn_codes)
+
+    def test_build_succeeds_with_mock_xelatex_and_handles_missing_tex_gracefully(self) -> None:
+        deck = self.root / "build-deck"
+        run_py(SLIDES_SCRIPT, "init", str(deck), "--title", "Build Test", cwd=self.root)
+
+        # Mock xelatex script that writes main.pdf
+        mock_tex = self.root / "mock-xelatex"
+        mock_tex.write_text(
+            "#!/usr/bin/env python3\n"
+            "import sys\n"
+            "from pathlib import Path\n"
+            "tex = Path(sys.argv[-1])\n"
+            "tex.with_suffix('.pdf').write_bytes(b'%PDF-1.4 mock')\n",
+            encoding="utf-8",
+        )
+        mock_tex.chmod(mock_tex.stat().st_mode | stat.S_IEXEC)
+
+        ok_res = run_py(
+            SLIDES_SCRIPT,
+            "build",
+            str(deck / "main.tex"),
+            cwd=self.root,
+            env={"SHTU_TEX_BIN": str(mock_tex)},
+        )
+        self.assertEqual(ok_res.returncode, 0, ok_res.stdout)
+        ok_json = json.loads(ok_res.stdout)
+        self.assertTrue(ok_json["ok"])
+        self.assertTrue(Path(ok_json["pdf_file"]).is_file())
+
+        # When PATH has no TeX binary, return exit code 2 with Overleaf hint
+        no_tex_res = run_py(
+            SLIDES_SCRIPT,
+            "build",
+            str(deck / "main.tex"),
+            cwd=self.root,
+            env={"PATH": "", "SHTU_TEX_BIN": ""},
+        )
+        self.assertEqual(no_tex_res.returncode, 2)
+        no_tex_json = json.loads(no_tex_res.stdout)
+        self.assertFalse(no_tex_json["ok"])
+        self.assertIn("Overleaf", no_tex_json["overleaf_hint"])
+
+
+if __name__ == "__main__":
+    unittest.main()
