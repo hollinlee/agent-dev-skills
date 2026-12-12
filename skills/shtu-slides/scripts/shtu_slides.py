@@ -86,16 +86,15 @@ def _render_main_tex(
     ctex_line = "\\usepackage[UTF8]{ctex}\n" if lang == "zh" else ""
     toc_title = "目录" if lang == "zh" else "Overview"
     s1_title = "研究背景与动机" if lang == "zh" else "Background & Motivation"
-    s1_frame = "问题定义" if lang == "zh" else "Problem Statement"
-    s1_sub = "为什么这个问题值得关注" if lang == "zh" else "Why this problem matters"
+    s1_frame = "问题定义与核心挑战" if lang == "zh" else "Problem Statement & Key Challenges"
     s2_title = "核心方法与实验" if lang == "zh" else "Method & Evaluation"
     s2_frame = "方法概览" if lang == "zh" else "Proposed Approach"
     s3_title = "总结与展望" if lang == "zh" else "Conclusion"
     s3_frame = "主要结论" if lang == "zh" else "Key Takeaways"
     thanks_cmd = (
-        r"\makeThankYouPage[感谢聆听][欢迎各位老师同学批评指正]"
+        r"\makeThankYouPage[感谢聆听]"
         if lang == "zh"
-        else r"\makeThankYouPage[Thank You!][Questions \& Discussion]"
+        else r"\makeThankYouPage[Thank You!]"
     )
     subtitle_line = f"\\setSubtitle{{{subtitle}}}\n" if subtitle else ""
     date_line = f"\\setDate{{{date_str}}}\n" if date_str else ""
@@ -113,7 +112,7 @@ def _render_main_tex(
         f"\\begin{{document}}\n\n"
         f"\\makeTitlePage[{toc_title}]\n\n"
         f"\\section{{{s1_title}}}\n\n"
-        f"\\begin{{frame}}{{{s1_frame}}}{{{s1_sub}}}\n"
+        f"\\begin{{frame}}{{{s1_frame}}}\n"
         f"  \\begin{{itemize}}\n"
         f"    \\item 核心背景要点一\n"
         f"    \\item 核心背景要点二\n"
@@ -218,6 +217,17 @@ def _resolve_image_path(base_dir: Path, raw_ref: str) -> Optional[Path]:
         candidate = (base_dir / f"{ref}{ext}").resolve()
         if candidate.is_file():
             return candidate
+    return None
+
+
+def _inspect_png_bit_depth(path: Path) -> Optional[int]:
+    """Read PNG IHDR bit_depth (byte 24). Returns None if not a valid PNG."""
+    try:
+        header = path.read_bytes()[:26]
+    except OSError:
+        return None
+    if len(header) >= 25 and header[:8] == b"\x89PNG\r\n\x1a\n" and header[12:16] == b"IHDR":
+        return int(header[24])
     return None
 
 
@@ -343,6 +353,20 @@ def audit_tex_file(
                     }
                 )
             else:
+                if resolved_img.suffix.lower() == ".png":
+                    bit_depth = _inspect_png_bit_depth(resolved_img)
+                    if bit_depth is not None and bit_depth > 8:
+                        errors.append(
+                            {
+                                "code": "PNG_16BIT_XDVIPDFMX",
+                                "line": idx,
+                                "message": (
+                                    f"Image `{ref}` is a {bit_depth}-bit PNG, which silently renders blank under "
+                                    "XeLaTeX / tectonic (xdvipdfmx). Convert to 8-bit PNG: "
+                                    "`convert in.svg -depth 8 -background white -alpha remove PNG24:out.png`."
+                                ),
+                            }
+                        )
                 companion_svg = resolved_img.with_suffix(".svg")
                 if companion_svg.is_file() and companion_svg not in checked_svgs:
                     checked_svgs.add(companion_svg)
@@ -360,8 +384,9 @@ def audit_tex_file(
                             }
                         )
 
-    # 5. Frame structure, fragile check, block count, and density check
+    # 5. Frame structure, fragile check, block count, subtitle check, and density check
     begin_frame_re = re.compile(r"\\begin\{frame\}(\[[^\]]*\])?")
+    frame_subtitle_re = re.compile(r"\\begin\{frame\}(?:\[[^\]]*\])?\{[^}]+\}\s*\{[^}]+\}")
     end_frame_re = re.compile(r"\\end\{frame\}")
     fragile_env_re = re.compile(r"\\begin\{(" + "|".join(FRAGILE_REQUIRED_ENVS) + r")\}")
     block_env_re = re.compile(r"\\begin\{(?:block|alertblock|exampleblock)\}")
@@ -378,6 +403,14 @@ def audit_tex_file(
     for idx, line in enumerate(clean_lines, start=1):
         bm = begin_frame_re.search(line)
         if bm:
+            if frame_subtitle_re.search(line):
+                warnings.append(
+                    {
+                        "code": "FRAME_SUBTITLE_USED",
+                        "line": idx,
+                        "message": "Avoid secondary `\\begin{frame}{Title}{Subtitle}` explanatory subtitles; use one crisp single-line frame title.",
+                    }
+                )
             if in_frame:
                 errors.append(
                     {
@@ -504,22 +537,29 @@ def cmd_audit(args: argparse.Namespace) -> int:
 
 
 def _detect_tex_engine(preferred: str, uses_ctex: bool) -> Tuple[Optional[str], Optional[str]]:
-    """Return (tool_kind, resolved_binary_path). tool_kind is 'latexmk' or engine name."""
-    engine = preferred or ("xelatex" if uses_ctex else "xelatex")
+    """Return (tool_kind, resolved_binary_path). tool_kind is 'tectonic', 'latexmk', or engine name."""
+    engine = preferred or "xelatex"
     if os.environ.get("SHTU_TEX_BIN"):
         custom = Path(os.environ["SHTU_TEX_BIN"])
         if custom.is_file():
             return engine, str(custom)
+    if preferred == "tectonic":
+        tec = shutil.which("tectonic")
+        return ("tectonic", tec) if tec else (None, None)
     latexmk = shutil.which("latexmk")
     eng_bin = shutil.which(engine)
     if latexmk and eng_bin:
         return "latexmk", latexmk
     if eng_bin:
         return engine, eng_bin
-    if not uses_ctex and not preferred:
-        pdflatex = shutil.which("pdflatex")
-        if pdflatex:
-            return "pdflatex", pdflatex
+    if not preferred:
+        tec = shutil.which("tectonic")
+        if tec:
+            return "tectonic", tec
+        if not uses_ctex:
+            pdflatex = shutil.which("pdflatex")
+            if pdflatex:
+                return "pdflatex", pdflatex
     return None, None
 
 
@@ -549,7 +589,11 @@ def cmd_build(args: argparse.Namespace) -> int:
         return 2
 
     cwd = tex_path.parent
-    if tool_kind == "latexmk":
+    if tool_kind == "tectonic":
+        cmd = [resolved, tex_path.name]
+        runs = [cmd]
+        engine = "tectonic"
+    elif tool_kind == "latexmk":
         cmd = [resolved, f"-{engine}", "-interaction=nonstopmode", "-halt-on-error", tex_path.name]
         runs = [cmd]
     else:
@@ -584,6 +628,16 @@ def cmd_build(args: argparse.Namespace) -> int:
             return last_proc.returncode
 
     pdf_path = tex_path.with_suffix(".pdf")
+    combined_log = "\n".join(
+        part for part in [(last_proc.stdout if last_proc else ""), (last_proc.stderr if last_proc else "")] if part
+    )
+    log_file = tex_path.with_suffix(".log")
+    if log_file.is_file():
+        combined_log += "\n" + log_file.read_text(encoding="utf-8", errors="ignore")
+    overfull_warnings = sorted(
+        {ln.strip() for ln in combined_log.splitlines() if "Overfull \\vbox" in ln or "Overfull \\hbox" in ln}
+    )
+
     preview_files: List[str] = []
     preview_warning: Optional[str] = None
     if pdf_path.is_file() and getattr(args, "preview_png", False):
@@ -610,6 +664,8 @@ def cmd_build(args: argparse.Namespace) -> int:
         "engine": engine,
         "tex_file": str(tex_path),
         "pdf_file": str(pdf_path),
+        "overfull_count": len(overfull_warnings),
+        "overfull_warnings": overfull_warnings,
     }
     if getattr(args, "preview_png", False):
         result_payload["preview_pngs"] = preview_files
@@ -647,7 +703,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     build_p = sub.add_parser("build", help="Compile a Beamer .tex file to PDF using xelatex/latexmk.")
     build_p.add_argument("tex_file", help="Path to main.tex.")
-    build_p.add_argument("--engine", choices=["xelatex", "lualatex", "pdflatex"], default="", help="Override TeX engine.")
+    build_p.add_argument("--engine", choices=["xelatex", "lualatex", "pdflatex", "tectonic"], default="", help="Override TeX engine.")
     build_p.add_argument("--timeout", type=int, default=180, help="Compile timeout in seconds.")
     build_p.add_argument("--preview-png", action="store_true", help="Also render slides to preview/slide-*.png via pdftoppm for visual QA.")
     build_p.set_defaults(func=cmd_build)

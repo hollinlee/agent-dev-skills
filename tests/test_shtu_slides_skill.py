@@ -113,8 +113,16 @@ class ShtuSlidesSkillTest(unittest.TestCase):
     def test_audit_catches_missing_fragile_missing_image_unclosed_frame_and_warnings(self) -> None:
         deck = self.root / "broken-deck"
         run_py(SLIDES_SCRIPT, "init", str(deck), "--title", "Broken Deck", cwd=self.root)
-        # Create a PNG + companion SVG with relative width="100%"
-        (deck / "img" / "fig1.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        # Create a 16-bit PNG header (IHDR byte 24 = 16) + companion SVG with relative width="100%"
+        png_16bit_header = (
+            b"\x89PNG\r\n\x1a\n"
+            + b"\x00\x00\x00\x0d"
+            + b"IHDR"
+            + b"\x00\x00\x00\x10"
+            + b"\x00\x00\x00\x10"
+            + b"\x10\x02\x00\x00\x00"
+        )
+        (deck / "img" / "fig1.png").write_bytes(png_16bit_header)
         (deck / "img" / "fig1.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"></svg>', encoding="utf-8")
 
         dense_text = "这是一段非常冗长且未精简的学术背景介绍文字。" * 25
@@ -134,7 +142,7 @@ class ShtuSlidesSkillTest(unittest.TestCase):
                     r"\includegraphics{img/does-not-exist.png}",
                     r"\includegraphics{img/fig1.png}",
                     r"\end{frame}",
-                    r"\begin{frame}{Overcrowded And Two Blocks}",
+                    r"\begin{frame}{Overcrowded And Two Blocks}{Unnecessary Subtitle}",
                     r"TODO: replace this later",
                     r"\begin{block}{Box 1}",
                     dense_text,
@@ -167,6 +175,7 @@ class ShtuSlidesSkillTest(unittest.TestCase):
         warn_codes = {w["code"] for w in report["warnings"]}
         self.assertIn("UNSAFE_LINKCOLOR", err_codes)
         self.assertIn("OUTDATED_THANKYOU_MACRO", err_codes)
+        self.assertIn("PNG_16BIT_XDVIPDFMX", err_codes)
         self.assertIn("MISSING_FRAGILE_OPTION", err_codes)
         self.assertIn("MISSING_IMAGE", err_codes)
         self.assertIn("UNCLOSED_FRAME", err_codes)
@@ -176,6 +185,7 @@ class ShtuSlidesSkillTest(unittest.TestCase):
         self.assertIn("TOO_MANY_BLOCKS", warn_codes)
         self.assertIn("DENSE_FRAME_TEXT", warn_codes)
         self.assertIn("SVG_RELATIVE_SIZE", warn_codes)
+        self.assertIn("FRAME_SUBTITLE_USED", warn_codes)
 
     def test_build_succeeds_with_mock_xelatex_and_handles_missing_tex_gracefully(self) -> None:
         deck = self.root / "build-deck"

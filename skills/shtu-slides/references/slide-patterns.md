@@ -11,7 +11,7 @@
 > **防文字穿框/遮挡铁律**：所有文字直接放进带 `fill` / `draw` + `inner xsep=8pt, inner ysep=5pt` 的 `\node` 让边框**自动贴合文字**，不要手画固定小框去套字；外层用 `\resizebox{\linewidth}{!}{...}` 统一等比适配栏宽，箭头标签控制在 2–6 字并加 `fill=white`。
 
 ```latex
-\begin{frame}{核心流水线设计}{三阶段重叠隐藏通信延迟}
+\begin{frame}{核心流水线设计 — 三阶段重叠隐藏通信延迟}
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.56\textwidth}
       \centering
@@ -51,7 +51,7 @@
 > 若由 SVG 转 PNG，务必在 `<svg>` 根节点写死像素 `width` 与 `height`（严禁 `width="100%"`），转换后必须视觉确认 PNG 非空白。
 
 ```latex
-\begin{frame}{系统整体架构}{核心模块与数据流}
+\begin{frame}{系统整体架构与端到端数据流}
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.56\textwidth}
       \centering
@@ -99,7 +99,7 @@
 > 严禁画竖线；最优指标用 `\textcolor{shanghaitech}{\textbf{...}}` 突出。
 
 ```latex
-\begin{frame}{主实验结果对比}{Benchmark 评测（越高越好）}
+\begin{frame}{主实验结果对比（Benchmark 评测）}
   \centering
   \renewcommand{\arraystretch}{1.2}
   \begin{tabular}{lccc}

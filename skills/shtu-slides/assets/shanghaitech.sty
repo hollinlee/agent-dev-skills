@@ -1,106 +1,115 @@
 % shanghaitech.sty - ShanghaiTech University Beamer Theme
-% Adapted and modernized from https://github.com/piaozhx/SHTU-Beamer
+% Classic SHTU-Beamer crimson identity with clean 2-level header & 3-step deep-red footer
 \NeedsTeXFormat{LaTeX2e}
 \ProvidesPackage{shanghaitech}[2026/12/11 ShanghaiTech University Beamer Theme]
-
-\usetheme{CambridgeUS}
 
 \RequirePackage{graphicx}
 \RequirePackage{amsmath,amssymb}
 \RequirePackage{booktabs}
 \RequirePackage{hyperref}
 
-% --- Color Palette (ShanghaiTech Crimson + Clean Neutral Grays) ---
-\definecolor{shanghaitech}{rgb}{0.651, 0, 0.011}        % #A60003
-\definecolor{shanghaitechdark}{rgb}{0.48, 0, 0.01}      % #7A0003
-\definecolor{slightgray}{rgb}{0.955, 0.955, 0.955}      % #F4F4F4 (lighter, modern surface)
-\definecolor{sbargray}{rgb}{0.91, 0.91, 0.91}           % #E8E8E8 (subtle header/footer bar)
-\definecolor{sdarkgray}{rgb}{0.25, 0.25, 0.25}          % #404040
+% --- ShanghaiTech Crimson Palette (refined 3-step crimson centered on #A60003) ---
+\definecolor{shanghaitechdeep}{rgb}{0.510, 0.000, 0.008} % #820002 (rich dark crimson - footer left)
+\definecolor{shanghaitech}{rgb}{0.651, 0.000, 0.011}     % #A60003 (SHTU signature crimson - header & footer center)
+\definecolor{shanghaitechmid}{rgb}{0.729, 0.110, 0.125}  % #BA1C20 (vibrant lighter crimson - footer right)
+\definecolor{shanghaitechdark}{rgb}{0.510, 0.000, 0.008} % alias for backwards compatibility
+\definecolor{slightgray}{rgb}{0.945, 0.945, 0.945}       % #F1F1F1 (clean neutral block body)
+\definecolor{sbargray}{rgb}{0.880, 0.880, 0.880}         % #E0E0E0 (subtle divider)
+\definecolor{sdarkgray}{rgb}{0.250, 0.250, 0.250}        % #404040 (secondary text)
 
-% --- Core Beamer Color Overrides ---
+% --- Inner Theme ---
+\useinnertheme{rounded}
+
+% --- Core Beamer Color Settings ---
 \setbeamercolor{structure}{fg=shanghaitech}
 \setbeamercolor{frametitle}{bg=white,fg=shanghaitech}
 \setbeamercolor{framesubtitle}{fg=sdarkgray}
 \setbeamercolor{title}{fg=white,bg=shanghaitech}
-\setbeamercolor{palette primary}{bg=sbargray,fg=shanghaitech}
-\setbeamercolor{palette secondary}{bg=sbargray,fg=shanghaitech}
-\setbeamercolor{palette tertiary}{bg=shanghaitech,fg=white}
-\setbeamercolor{palette quaternary}{bg=shanghaitech,fg=white}
-\setbeamercolor{section in head/foot}{bg=shanghaitech,fg=white}
-\setbeamercolor{subsection in head/foot}{bg=sbargray,fg=shanghaitech}
-\setbeamercolor{author in head/foot}{bg=shanghaitech,fg=white}
-\setbeamercolor{title in head/foot}{bg=slightgray,fg=shanghaitech}
-\setbeamercolor{date in head/foot}{bg=sbargray,fg=shanghaitech}
+\setbeamercolor{subtitle}{fg=white!90!shanghaitech,bg=shanghaitech}
 
+% Level 1 Header (single clean SHTU crimson bar, no dots, no 3rd-level strip)
+\setbeamercolor{section in head/foot}{bg=shanghaitech,fg=white}
+\setbeamercolor{section in head/foot shaded}{bg=shanghaitech,fg=white!55!shanghaitech}
+
+% 3-Step Crimson Footer centered on SHTU signature red (#820002 | #A60003 | #BA1C20)
+\setbeamercolor{author in head/foot}{bg=shanghaitechdeep,fg=white}
+\setbeamercolor{title in head/foot}{bg=shanghaitech,fg=white}
+\setbeamercolor{institute in head/foot}{bg=shanghaitechmid,fg=white}
+\setbeamercolor{date in head/foot}{bg=shanghaitechmid,fg=white}
+
+% TOC styling (classic SHTU square numbers + clean subsection entries)
 \setbeamercolor{section number projected}{bg=shanghaitech,fg=white}
-\setbeamercolor{subsection number projected}{bg=shanghaitech,fg=white}
+\setbeamercolor{subsection number projected}{bg=shanghaitechmid,fg=white}
+\setbeamercolor{section in toc}{fg=black}
+\setbeamercolor{subsection in toc}{fg=sdarkgray}
 \setbeamertemplate{section in toc}[square]
 \setbeamertemplate{subsection in toc}[square]
 
-% --- Modern Flat Blocks & Balanced Editorial Title Page ---
+% Classic shadowed title banner (matching upstream SHTU-Beamer) + clean flat content blocks
 \setbeamertemplate{blocks}[rounded][shadow=false]
-
-% Custom balanced editorial title page: eliminates the top-heavy solid red brick,
-% pairing crisp crimson typography with a left-metadata / right-crest footer block.
-\defbeamertemplate*{title page}{shtu}[1][]{%
-  \vfill
-  \begin{minipage}{\textwidth}
-    \raggedright
-    {\usebeamerfont{title}\Large\bfseries\color{shanghaitech}\inserttitle\par}%
-    \ifx\insertsubtitle\@empty\else%
-      \vspace{0.55em}%
-      {\usebeamerfont{subtitle}\normalsize\color{sdarkgray}\insertsubtitle\par}%
-    \fi%
-    \vspace{0.9em}%
-    {\color{shanghaitech}\hrule height 1.4pt}%
-    \vspace{1.35em}%
-    \begin{columns}[c,onlytextwidth]
-      \begin{column}{0.72\textwidth}
-        \raggedright
-        \ifx\authorname\@empty%
-          {\usebeamerfont{author}\normalsize\bfseries\color{black}\insertauthor\par}%
-        \else%
-          {\usebeamerfont{author}\normalsize\bfseries\color{black}\authorname\par}%
-          \ifx\authoremail\@empty\else%
-            \vspace{0.2em}%
-            {\small\ttfamily\color{sdarkgray}\authoremail\par}%
-          \fi%
-        \fi%
-        \vspace{0.7em}%
-        {\usebeamerfont{institute}\small\color{sdarkgray}\institutename\par}%
-        \vspace{0.2em}%
-        {\usebeamerfont{date}\small\color{sdarkgray}\insertdate\par}%
-      \end{column}
-      \begin{column}{0.26\textwidth}
-        \raggedleft
-        \IfFileExists{\shtulogopath}{%
-          \includegraphics[height=\shtutitlelogoheight]{\shtulogopath}%
-        }{}%
-      \end{column}
-    \end{columns}
-  \end{minipage}
-  \vfill
-}
-
+\setbeamertemplate{title page}[default][colsep=-4bp,rounded=true,shadow=true]
 \setbeamercolor{block title}{bg=shanghaitech,fg=white}
 \setbeamercolor{block body}{bg=slightgray,fg=black}
-\setbeamercolor{block title alerted}{bg=shanghaitechdark,fg=white}
-\setbeamercolor{block body alerted}{bg=shanghaitech!6!white,fg=black}
+\setbeamercolor{block title alerted}{bg=shanghaitechdeep,fg=white}
+\setbeamercolor{block body alerted}{bg=shanghaitech!7!white,fg=black}
 \setbeamercolor{block title example}{bg=sdarkgray,fg=white}
 \setbeamercolor{block body example}{bg=slightgray!75!white,fg=black}
 
+% Clean bullet hierarchy
 \setbeamertemplate{itemize item}{\color{shanghaitech}$\blacksquare$}
 \setbeamertemplate{itemize subitem}{\color{orange}$\blacktriangleright$}
 \setbeamertemplate{itemize subsubitem}{\color{sdarkgray}$\bullet$}
 \setbeamertemplate{navigation symbols}{}
 
-% IMPORTANT: `linkcolor=.` inherits the surrounding text color so white section
-% links on the crimson top bar never become invisible red-on-red!
+% IMPORTANT: `linkcolor=.` inherits surrounding text color so white links on
+% crimson header/footer bars never become invisible red-on-red!
 \hypersetup{
   colorlinks=true,
   linkcolor=.,
   urlcolor=shanghaitech,
   citecolor=shanghaitech
+}
+
+% --- Level 1 Header (Evenly divided across full width by section count, no dots) ---
+\setbeamertemplate{section in head/foot}{\hfill\textbf{\insertsectionhead}\hfill}
+\setbeamertemplate{section in head/foot shaded}{\hfill\textcolor{white!58!shanghaitech}{\insertsectionhead}\hfill}
+\setbeamertemplate{headline}{%
+  \leavevmode%
+  \begin{beamercolorbox}[wd=\paperwidth,ht=3.0ex,dp=1.2ex]{section in head/foot}%
+    \usebeamerfont{section in head/foot}%
+    \insertsectionnavigationhorizontal{\paperwidth}{}{}%
+  \end{beamercolorbox}%
+}
+
+% --- Level 2 Frame Title (clean crimson title on white, no extra horizontal rule) ---
+\setbeamertemplate{frametitle}{%
+  \nointerlineskip%
+  \begin{beamercolorbox}[wd=\paperwidth,leftskip=0.3em,rightskip=0.3em,sep=0.45em]{frametitle}%
+    {\usebeamerfont{frametitle}\insertframetitle\par}%
+    \ifx\insertframesubtitle\@empty\else%
+      \vspace{0.12em}%
+      {\usebeamerfont{framesubtitle}\small\color{sdarkgray}\insertframesubtitle\par}%
+    \fi%
+  \end{beamercolorbox}%
+}
+
+% --- 3-Step Deep-to-Signature Crimson Footer ---
+% Left: Author (#560002) | Center: Short Title (#7E0002) | Right: Institute + Page (#A60003)
+\setbeamertemplate{footline}{%
+  \leavevmode%
+  \hbox{%
+    \begin{beamercolorbox}[wd=0.28\paperwidth,ht=2.6ex,dp=1.1ex,center]{author in head/foot}%
+      \usebeamerfont{author in head/foot}\insertshortauthor%
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=0.42\paperwidth,ht=2.6ex,dp=1.1ex,center]{title in head/foot}%
+      \usebeamerfont{title in head/foot}\insertshorttitle%
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=0.30\paperwidth,ht=2.6ex,dp=1.1ex,leftskip=0.6em,rightskip=0.6em]{institute in head/foot}%
+      \usebeamerfont{date in head/foot}%
+      \hfill\insertshortinstitute\hfill\makebox[0pt][r]{\insertframenumber\,/\,\inserttotalframenumber}%
+    \end{beamercolorbox}%
+  }%
+  \vskip0pt%
 }
 
 % --- Metadata Helpers (compatible with original SHTU-Beamer macros) ---
@@ -124,12 +133,10 @@
 % Backwards-compatible typo alias from upstream SHTU-Beamer
 \newcommand{\setInstitudeName}[1]{\renewcommand{\institutename}{#1}}
 
-% Logo appears ONLY on the title page by default so content slides stay clean
-% and never collide with right-column text or figures.
+% Logo is disabled by default so neither cover nor content slides get cluttered.
+% Call `\enableContentLogo` in preamble if you explicitly want the crest on content slides.
 \newcommand{\shtulogopath}{img/logo.png}
 \newcommand{\setLogoPath}[1]{\renewcommand{\shtulogopath}{#1}}
-\newcommand{\shtutitlelogoheight}{2.0cm}
-\newcommand{\setTitleLogoHeight}[1]{\renewcommand{\shtutitlelogoheight}{#1}}
 \newcommand{\shtulogoheight}{0.8cm}
 \newcommand{\setLogoHeight}[1]{\renewcommand{\shtulogoheight}{#1}}
 
@@ -144,7 +151,7 @@
     \ifx\authoremail\@empty\else\newline{\small\texttt{\authoremail}}\fi%
   }{\authorname}%
 }
-\institute[\authoremail]{\institutename}
+\institute[\institutename]{\institutename}
 \date[\institutename]{\today}
 \newcommand{\setDate}[1]{\date[\institutename]{#1}}
 
@@ -158,25 +165,30 @@
   \ifshtusectionframes
     \begin{frame}
       \vfill
-      \begin{minipage}{0.9\textwidth}
-        {\small\bfseries\color{sdarkgray} SECTION \thesection\par}
-        \vspace{0.35em}
-        {\LARGE\bfseries\color{shanghaitech}\insertsectionhead\par}
-        \vspace{0.6em}
-        {\color{shanghaitech}\rule{0.35\textwidth}{1.5pt}}
-      \end{minipage}
+      \centering
+      \begin{beamercolorbox}[sep=10pt,center,shadow=true,rounded=true]{title}
+        \usebeamerfont{title}\insertsectionhead\par%
+      \end{beamercolorbox}
       \vfill
     \end{frame}
   \fi
 }
 
 % --- Title + Overview Page Helper ---
+% Classic SHTU-Beamer cover body (blank top bar, shadowed title box, no logo) + clean TOC
 % Usage: \makeTitlePage            (defaults to "Overview")
 %        \makeTitlePage[目录]      (custom TOC title)
 \newcommand{\makeTitlePage}[1][Overview]{%
-  \begin{frame}[plain]
-    \titlepage
-  \end{frame}
+  {%
+    \setbeamertemplate{headline}{%
+      \leavevmode%
+      \begin{beamercolorbox}[wd=\paperwidth,ht=3.0ex,dp=1.2ex]{section in head/foot}%
+      \end{beamercolorbox}%
+    }%
+    \begin{frame}
+      \titlepage
+    \end{frame}
+  }%
 
   \ifshtucontentlogo
     \IfFileExists{\shtulogopath}{%
@@ -184,9 +196,8 @@
     }{}%
   \fi
 
-  \section*{#1}
   \begin{frame}{#1}
-    \tableofcontents[hideallsubsections]
+    \tableofcontents
   \end{frame}
 }
 
@@ -198,11 +209,11 @@
   \begin{frame}
     \vfill
     \centering
-    {\LARGE\bfseries\color{shanghaitech}#1\par}
-    \vspace{0.6em}
-    {\color{shanghaitech}\rule{0.28\textwidth}{1.4pt}\par}
+    \begin{beamercolorbox}[sep=10pt,center,shadow=true,rounded=true]{title}
+      \usebeamerfont{title}#1\par%
+    \end{beamercolorbox}
     \ifx&#2&\else
-      \vspace{0.9em}
+      \vspace{1.0em}
       {\large\color{sdarkgray}#2\par}
     \fi
     \vfill
