@@ -11,6 +11,8 @@ from typing import Dict, Optional
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SLIDES_SCRIPT = REPO_ROOT / "skills" / "shtu-slides" / "scripts" / "shtu_slides.py"
+PPTX_SCRIPT = REPO_ROOT / "skills" / "shtu-slides" / "scripts" / "shtu_pptx.py"
+PPTX_ASSET = REPO_ROOT / "skills" / "shtu-slides" / "assets" / "shtu-template.pptx"
 
 
 def run_py(
@@ -227,6 +229,53 @@ class ShtuSlidesSkillTest(unittest.TestCase):
         no_tex_json = json.loads(no_tex_res.stdout)
         self.assertFalse(no_tex_json["ok"])
         self.assertIn("Overleaf", no_tex_json["overleaf_hint"])
+
+    def test_pptx_master_init_and_audit(self) -> None:
+        # Built-in asset template must pass OOXML + Slide Master audit cleanly
+        asset_audit = run_py(PPTX_SCRIPT, "audit", str(PPTX_ASSET), cwd=self.root)
+        self.assertEqual(asset_audit.returncode, 0, asset_audit.stdout)
+        asset_json = json.loads(asset_audit.stdout)
+        self.assertTrue(asset_json["ok"])
+        self.assertEqual(asset_json["layout_count"], 10)
+        self.assertEqual(asset_json["slide_count"], 11)
+        self.assertGreaterEqual(asset_json["internal_hyperlink_count"], 5)
+        self.assertGreaterEqual(asset_json["superscript_citation_count"], 4)
+
+        # Custom generation with user metadata and 3 sections
+        custom_pptx = self.root / "custom-deck.pptx"
+        gen = run_py(
+            PPTX_SCRIPT,
+            "init",
+            str(custom_pptx),
+            "--title",
+            "OrbitRecover 容错推理",
+            "--short-title",
+            "OrbitRecover",
+            "--author",
+            "Hollin",
+            "--sections",
+            "背景,方法,实验",
+            cwd=self.root,
+        )
+        self.assertEqual(gen.returncode, 0, gen.stderr or gen.stdout)
+        gen_json = json.loads(gen.stdout)
+        self.assertTrue(gen_json["ok"])
+        self.assertEqual(gen_json["sections"], ["背景", "方法", "实验"])
+        self.assertTrue(custom_pptx.is_file())
+
+        audit_res = run_py(PPTX_SCRIPT, "audit", str(custom_pptx), cwd=self.root)
+        self.assertEqual(audit_res.returncode, 0, audit_res.stdout)
+        audit_json = json.loads(audit_res.stdout)
+        self.assertTrue(audit_json["ok"])
+        self.assertEqual(audit_json["error_count"], 0)
+        self.assertEqual(audit_json["warning_count"], 0)
+
+        # Invalid file should fail audit with INVALID_ZIP
+        bad_file = self.root / "not-a-pptx.pptx"
+        bad_file.write_text("not a zip", encoding="utf-8")
+        bad_res = run_py(PPTX_SCRIPT, "audit", str(bad_file), cwd=self.root)
+        self.assertEqual(bad_res.returncode, 1)
+        self.assertEqual(json.loads(bad_res.stdout)["errors"][0]["code"], "INVALID_ZIP")
 
 
 if __name__ == "__main__":

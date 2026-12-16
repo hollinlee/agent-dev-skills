@@ -31,7 +31,7 @@
 | **`dev-review`** | 零 Token 确定性门禁 `verify_gate.py` & `ui_audit.py`（核查文件白名单、`.md` 禁令、死代码清理、硬编码与 AI 味反模式）+ 独立只读审查 + 2 轮熔断机制 | Python 脚本 + `dev-delegate` (`read-only`) |
 | **`dev-docs`** | **主动文档整理与漂移同步**：零 Token 体检脚本 `docs_audit.py`（盘点 `.md`、拦截未加白文档、断链、过期代码路径、重复标题、空壳/超长文档与 `git` 漂移）；**自动与 `dev-govern` 前后联动**（`init` 后盘点存量文档，`finish` 前原地整理同步） | Superagent + Python 脚本 |
 | **`dev-govern`** | 初始化/校验 `.agents/project-registry.yaml` 与精简 `AGENTS.md`；**人类门禁 2 实测验收后**强制执行 `sync-check` + 联动 `dev-docs` 原地整理白名单文档，通过 `finish` 门禁后再清理 `.dev/` 草稿 | Superagent + Python 脚本 |
-| **`shtu-slides`** | **上海科技大学学术 Beamer 幻灯片**：基于 SHTU-Beamer（`CambridgeUS` + 上科大深红 `#A60003` + 内置校徽与现代化 `shanghaitech.sty`），支持 16:9 / 4:3 与中英文，提供零依赖脚手架 `init`、静态体检 `audit` 与 `XeLaTeX` / Overleaf 编译流 | Superagent + Python 脚本 + XeLaTeX |
+| **`shtu-slides`** | **上海科技大学学术幻灯片（PPTX 幻灯片母版 + LaTeX Beamer）**：内置 6 套 PowerPoint / Keynote / WPS 母版版式（`shtu-template.pptx` + 零依赖 `shtu_pptx.py`）与现代化 `shanghaitech.sty`（`#A60003` 三阶红页脚、等宽均分顶栏），支持 `init` / `audit` / `build` 全流程 | Superagent + Python 脚本 + PPTX / XeLaTeX |
 
 ---
 
