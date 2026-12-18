@@ -277,6 +277,62 @@ class ShtuSlidesSkillTest(unittest.TestCase):
         self.assertEqual(bad_res.returncode, 1)
         self.assertEqual(json.loads(bad_res.stdout)["errors"][0]["code"], "INVALID_ZIP")
 
+        # embed-png should preserve exact aspect ratio (400x100 => 4:1) and pass audit
+        eq_png = self.root / "eq_sample.png"
+        eq_png.write_bytes(
+            b"\x89PNG\r\n\x1a\n"
+            + b"\x00\x00\x00\x0d"
+            + b"IHDR"
+            + (400).to_bytes(4, "big")
+            + (100).to_bytes(4, "big")
+            + b"\x08\x06\x00\x00\x00"
+        )
+        embed_res = run_py(
+            PPTX_SCRIPT,
+            "embed-png",
+            str(custom_pptx),
+            "--slide",
+            "4",
+            "--png",
+            str(eq_png),
+            "--y-cm",
+            "10.0",
+            "--height-cm",
+            "2.0",
+            cwd=self.root,
+        )
+        self.assertEqual(embed_res.returncode, 0, embed_res.stdout)
+        embed_json = json.loads(embed_res.stdout)
+        self.assertTrue(embed_json["ok"])
+        self.assertEqual(embed_json["png_pixels"], [400, 100])
+        self.assertEqual(embed_json["position_emu"]["cy"], 720000)
+        self.assertEqual(embed_json["position_emu"]["cx"], 2880000)
+
+        post_embed_audit = run_py(PPTX_SCRIPT, "audit", str(custom_pptx), cwd=self.root)
+        self.assertEqual(post_embed_audit.returncode, 0, post_embed_audit.stdout)
+
+        # Injecting <a14:m> OMML into a slide must be blocked by audit (WPS blank-formula bug)
+        import zipfile
+
+        omml_pptx = self.root / "omml-broken.pptx"
+        with zipfile.ZipFile(custom_pptx, "r") as zin, zipfile.ZipFile(omml_pptx, "w") as zout:
+            for item in zin.infolist():
+                data = zin.read(item.filename)
+                if item.filename == "ppt/slides/slide4.xml":
+                    txt = data.decode("utf-8").replace(
+                        "</p:spTree>",
+                        '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
+                        '<mc:Choice Requires="a14"><a14:m xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main"/></mc:Choice>'
+                        "</mc:AlternateContent></p:spTree>",
+                    )
+                    data = txt.encode("utf-8")
+                zout.writestr(item, data)
+
+        omml_audit = run_py(PPTX_SCRIPT, "audit", str(omml_pptx), cwd=self.root)
+        self.assertEqual(omml_audit.returncode, 1)
+        omml_codes = {e["code"] for e in json.loads(omml_audit.stdout)["errors"]}
+        self.assertIn("OMML_A14_UNSUPPORTED_IN_WPS", omml_codes)
+
 
 if __name__ == "__main__":
     unittest.main()

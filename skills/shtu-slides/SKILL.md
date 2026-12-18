@@ -72,10 +72,62 @@ python3 skills/shtu-slides/scripts/shtu_pptx.py init <输出路径.pptx> \
   --sections "研究背景与动机,核心方法设计,实验评估,总结与展望"
 ```
 - 打开生成的 `.pptx` 后，直接点击每页占位符修改内容；点「**新建幻灯片 / 版式**」即可按需选用上述 6 套母版版式；如需全局修改作者/短标题/页脚，在「**视图 → 幻灯片母版**」中改一次即可全稿生效。
-- 校验 `.pptx` 的 OOXML 与母版结构完整性：
+- 校验 `.pptx` 的 OOXML、母版结构与公式兼容性（自动拦截 `<a14:m>` OMML）：
   ```bash
   python3 skills/shtu-slides/scripts/shtu_pptx.py audit <输出路径.pptx>
   ```
+
+### PPTX 数学公式规范（100% 兼容 WPS / PowerPoint / Keynote）
+
+- **严禁使用 DrawingML `<a14:m>`（OMML）公式**：WPS Office 声明支持 `a14` 命名空间因而会命中 `<mc:Choice Requires="a14">`，但实际未实现 `<a14:m>` 渲染且不会回退 `<mc:Fallback>`，会导致所有公式在 WPS 中静默显示为空白。`shtu_pptx.py audit` 已内置 `OMML_A14_UNSUPPORTED_IN_WPS` 硬报错拦截。
+- **展示级公式（推荐方案：MathJax TeX → 高清透明 PNG → `<p:pic>` 嵌入）**：
+  - 凡含**上下分式、根号、自适应大括号、求和/积分**的展示公式或表格公式，使用内置 [render_eq.js](./scripts/render_eq.js)（基于 `mathjax-full` TeX → Computer Modern 矢量 SVG，`fontCache: 'none'` + `@resvg/resvg-js` 2× 超采样约 600 DPI 透明 8-bit PNG）渲染，再用 `shtu_pptx.py embed-png` 按原始宽高比无畸变嵌入 `<p:pic>`；支持在 TeX 中直接用 `\color{#A60003}{...}` 对核心结论做上科大红高亮。
+  - **推荐参数**：SVG 视图框四周留白 `pad = 120`（MathJax 单位），`scale = 0.085` 后再 `fitTo.width = pxW * 2` 输出 PNG，保证 16:9 投影边缘锐利、与正文颜色（`#1A1A1A` / `#A60003`）一致且透明融入卡片底色。
+  - **两步命令行调用**（首次在工作区按需安装 `npm install mathjax-full @resvg/resvg-js`）：
+    ```bash
+    # 1. 渲染高清透明 PNG（支持 --batch jobs.json 批量渲染）
+    node skills/shtu-slides/scripts/render_eq.js \
+      --latex "\\mathcal{L}(\\theta) = \\frac{1}{N} \\sum_{i=1}^{N} \\color{#A60003}{\\ell(f_\\theta(x_i), y_i)}" \
+      --color "#1A1A1A" \
+      --out eq1.png
+
+    # 2. 按真实宽高比居中嵌入指定页（16:9 幻灯片高 19.05 cm，省略 --x-cm 自动水平居中）
+    python3 skills/shtu-slides/scripts/shtu_pptx.py embed-png <输出路径.pptx> \
+      --slide 7 --png eq1.png --y-cm 10.5 --height-cm 1.8
+    ```
+  - **最小可执行渲染片段（Node.js）**：
+    ```js
+    const { mathjax } = require('mathjax-full/js/mathjax.js');
+    const { TeX } = require('mathjax-full/js/input/tex.js');
+    const { SVG } = require('mathjax-full/js/output/svg.js');
+    const { liteAdaptor } = require('mathjax-full/js/adaptors/liteAdaptor.js');
+    const { RegisterHTMLHandler } = require('mathjax-full/js/handlers/html.js');
+    const { AllPackages } = require('mathjax-full/js/input/tex/AllPackages.js');
+    const { Resvg } = require('@resvg/resvg-js');
+
+    const adaptor = liteAdaptor();
+    RegisterHTMLHandler(adaptor);
+    const html = mathjax.document('', {
+      InputJax: new TeX({ packages: AllPackages }),
+      OutputJax: new SVG({ fontCache: 'none' }),
+    });
+
+    function renderEqPng(latex, colorHex = '#1A1A1A') {
+      let svg = adaptor.innerHTML(html.convert(latex, { display: true }))
+        .replace(/currentColor/g, colorHex);
+      const [x, y, w, h] = svg.match(/viewBox="([^"]+)"/)[1].split(/\s+/).map(Number);
+      const pad = 120, scale = 0.085;
+      const pxW = Math.max(40, Math.round((w + 2 * pad) * scale));
+      const pxH = Math.max(40, Math.round((h + 2 * pad) * scale));
+      svg = svg
+        .replace(/viewBox="[^"]+"/, `viewBox="${x - pad} ${y - pad} ${w + 2 * pad} ${h + 2 * pad}"`)
+        .replace(/width="[^"]+"/, `width="${pxW}"`)
+        .replace(/height="[^"]+"/, `height="${pxH}"`)
+        .replace(/style="[^"]*"/, '');
+      return new Resvg(svg, { fitTo: { mode: 'width', value: pxW * 2 } }).render().asPng();
+    }
+    ```
+- **行内简单符号（原生 DrawingML 兜底）**：正文句中的简单变量/上下标（如 $O(S^2)$、$T_{\text{comm}}(t)$、$S^*$）直接使用普通 `<a:r>` 文本 + `Cambria Math` 斜体 + 原生 OOXML 真上标（`baseline="30000"`）/ 真下标（`baseline="-25000"`），保持与正文行高自然对齐且可直接编辑。
 
 ---
 

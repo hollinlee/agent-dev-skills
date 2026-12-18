@@ -57,6 +57,7 @@ C_DASH_BORDER = "999999" # Dashed grouping box border for Technical Roadmap
 FONT_LATIN = "Calibri"
 FONT_EA = "Microsoft YaHei"
 FONT_MONO = "Consolas"
+FONT_MATH = "Cambria Math"
 
 LAYOUT_SPECS: List[Tuple[int, str, str]] = [
     (1, "封面页 (Title Slide)", "title"),
@@ -813,17 +814,20 @@ def _run_xml(
     *,
     font_pt: Optional[int] = None,
     bold: bool = False,
+    italic: bool = False,
     color_hex: Optional[str] = None,
     latin: str = FONT_LATIN,
     superscript: bool = False,
+    subscript: bool = False,
     hlink_rid: Optional[str] = None,
 ) -> str:
     sz = f' sz="{font_pt * 100}"' if font_pt is not None else ""
     b = ' b="1"' if bold else ""
-    base = ' baseline="30000"' if superscript else ""
+    i = ' i="1"' if italic else ""
+    base = ' baseline="30000"' if superscript else (' baseline="-25000"' if subscript else "")
     clr = f'<a:solidFill><a:srgbClr val="{color_hex}"/></a:solidFill>' if color_hex else ""
     hlink = f'<a:hlinkClick r:id="{hlink_rid}" action="ppaction://hlinksldjump"/>' if hlink_rid else ""
-    return f'<a:r><a:rPr lang="zh-CN"{sz}{b}{base} dirty="0">{clr}{_font_xml(latin=latin)}{hlink}</a:rPr><a:t>{_x(text)}</a:t></a:r>'
+    return f'<a:r><a:rPr lang="zh-CN"{sz}{b}{i}{base} dirty="0">{clr}{_font_xml(latin=latin)}{hlink}</a:rPr><a:t>{_x(text)}</a:t></a:r>'
 
 
 def _paragraph_xml(
@@ -1496,6 +1500,17 @@ def audit_pptx_file(pptx_path: Path) -> Dict[str, Any]:
                     txt = raw.decode("utf-8", errors="ignore")
                     hyperlink_count += txt.count("ppaction://hlinksldjump")
                     superscript_count += txt.count('baseline="30000"')
+                    if "<a14:m" in txt or 'Requires="a14"' in txt:
+                        errors.append(
+                            {
+                                "code": "OMML_A14_UNSUPPORTED_IN_WPS",
+                                "message": (
+                                    f"{part} uses DrawingML <a14:m> (OMML), which silently renders blank in WPS Office. "
+                                    "Render display equations via `render_eq.js` (MathJax + resvg PNG) and embed with `embed-png`, "
+                                    "or use Cambria Math `<a:r>` with native baseline super/subscripts for inline symbols."
+                                ),
+                            }
+                        )
 
         layout_parts = sorted(n for n in names if n.startswith("ppt/slideLayouts/slideLayout") and n.endswith(".xml"))
         slide_parts = sorted(n for n in names if n.startswith("ppt/slides/slide") and n.endswith(".xml"))
@@ -1527,6 +1542,125 @@ def audit_pptx_file(pptx_path: Path) -> Dict[str, Any]:
     }
 
 
+def _read_png_dimensions(png_bytes: bytes) -> Tuple[int, int]:
+    """Read width and height from PNG IHDR chunk (bytes 16..23)."""
+    if len(png_bytes) < 24 or png_bytes[:8] != b"\x89PNG\r\n\x1a\n" or png_bytes[12:16] != b"IHDR":
+        raise ValueError("Input file is not a valid PNG image.")
+    w = int.from_bytes(png_bytes[16:20], "big")
+    h = int.from_bytes(png_bytes[20:24], "big")
+    if w <= 0 or h <= 0:
+        raise ValueError(f"Invalid PNG dimensions: {w}x{h}")
+    return w, h
+
+
+def embed_png_into_slide(
+    pptx_path: Path,
+    slide_num: int,
+    png_path: Path,
+    *,
+    x_cm: Optional[float] = None,
+    y_cm: float = 9.0,
+    height_cm: Optional[float] = 1.6,
+    width_cm: Optional[float] = None,
+    name: str = "Equation",
+) -> Dict[str, Any]:
+    """Embed a transparent high-DPI PNG (e.g. MathJax equation) into an existing PPTX slide preserving aspect ratio."""
+    import re as _re
+
+    if not pptx_path.is_file():
+        raise FileNotFoundError(f"PPTX not found: {pptx_path}")
+    if not png_path.is_file():
+        raise FileNotFoundError(f"PNG not found: {png_path}")
+
+    png_bytes = png_path.read_bytes()
+    px_w, px_h = _read_png_dimensions(png_bytes)
+
+    EMU_PER_CM = 360000
+    if width_cm is not None:
+        cx = int(round(width_cm * EMU_PER_CM))
+        cy = int(round(cx * px_h / px_w))
+    else:
+        h_cm = height_cm if height_cm is not None else 1.6
+        cy = int(round(h_cm * EMU_PER_CM))
+        cx = int(round(cy * px_w / px_h))
+
+    x_emu = int(round((SLIDE_W - cx) / 2)) if x_cm is None else int(round(x_cm * EMU_PER_CM))
+    y_emu = int(round(y_cm * EMU_PER_CM))
+
+    slide_part = f"ppt/slides/slide{slide_num}.xml"
+    rels_part = f"ppt/slides/_rels/slide{slide_num}.xml.rels"
+
+    with zipfile.ZipFile(pptx_path, "r") as zin:
+        entries = {info.filename: zin.read(info.filename) for info in zin.infolist()}
+
+    if slide_part not in entries:
+        raise ValueError(f"Slide {slide_num} does not exist in {pptx_path.name}.")
+
+    # Ensure [Content_Types].xml declares png default
+    ct_text = entries["[Content_Types].xml"].decode("utf-8")
+    if 'Extension="png"' not in ct_text:
+        ct_text = ct_text.replace(
+            '<Default Extension="xml" ContentType="application/xml"/>',
+            '<Default Extension="xml" ContentType="application/xml"/>\n  <Default Extension="png" ContentType="image/png"/>',
+            1,
+        )
+        entries["[Content_Types].xml"] = ct_text.encode("utf-8")
+
+    # Choose unique media filename
+    media_idx = 1
+    while f"ppt/media/eq_{media_idx}.png" in entries:
+        media_idx += 1
+    media_part = f"ppt/media/eq_{media_idx}.png"
+    entries[media_part] = png_bytes
+
+    # Choose next rId in slide rels
+    rels_text = entries.get(
+        rels_part,
+        (XML_DECL + f'<Relationships xmlns="{NS_REL}">\n</Relationships>\n').encode("utf-8"),
+    ).decode("utf-8")
+    existing_rids = [int(m) for m in _re.findall(r'Id="rId(\d+)"', rels_text)]
+    next_rid = f"rId{(max(existing_rids) if existing_rids else 0) + 1}"
+    new_rel = (
+        f'  <Relationship Id="{next_rid}" '
+        f'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" '
+        f'Target="../media/eq_{media_idx}.png"/>\n'
+    )
+    rels_text = rels_text.replace("</Relationships>", new_rel + "</Relationships>", 1)
+    entries[rels_part] = rels_text.encode("utf-8")
+
+    # Choose next shape id in slide XML
+    slide_text = entries[slide_part].decode("utf-8")
+    existing_ids = [int(m) for m in _re.findall(r'<p:cNvPr id="(\d+)"', slide_text)]
+    next_sp_id = (max(existing_ids) if existing_ids else 100) + 1
+
+    pic_xml = (
+        f'<p:pic>'
+        f'<p:nvPicPr><p:cNvPr id="{next_sp_id}" name="{_x(name)}"/>'
+        f'<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>'
+        f'<p:blipFill><a:blip r:embed="{next_rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+        f'<p:spPr><a:xfrm><a:off x="{x_emu}" y="{y_emu}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
+        f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
+        f'</p:pic>'
+    )
+    slide_text = slide_text.replace("</p:spTree>", pic_xml + "\n    </p:spTree>", 1)
+    entries[slide_part] = slide_text.encode("utf-8")
+
+    tmp_path = pptx_path.with_suffix(".pptx.tmp")
+    with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+        for fname, data in entries.items():
+            zout.writestr(fname, data)
+    tmp_path.replace(pptx_path)
+
+    return {
+        "ok": True,
+        "pptx_file": str(pptx_path.resolve()),
+        "slide": slide_num,
+        "media_part": media_part,
+        "png_pixels": [px_w, px_h],
+        "position_emu": {"x": x_emu, "y": y_emu, "cx": cx, "cy": cy},
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="ShanghaiTech University PPTX Slide Master toolkit.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1550,6 +1684,17 @@ def build_parser() -> argparse.ArgumentParser:
     audit_p = sub.add_parser("audit", help="Validate OOXML integrity and Slide Master structure of a .pptx file.")
     audit_p.add_argument("pptx_file", help="Path to .pptx file.")
     audit_p.set_defaults(func=cmd_audit)
+
+    embed_p = sub.add_parser("embed-png", help="Embed a high-DPI transparent PNG (e.g. MathJax formula) into a slide.")
+    embed_p.add_argument("pptx_file", help="Target .pptx file to update in-place.")
+    embed_p.add_argument("--slide", type=int, required=True, help="1-based slide index.")
+    embed_p.add_argument("--png", required=True, help="Path to PNG image (e.g. rendered by render_eq.js).")
+    embed_p.add_argument("--x-cm", type=float, default=None, help="Left offset in cm (omit to center horizontally).")
+    embed_p.add_argument("--y-cm", type=float, default=9.0, help="Top offset in cm (16:9 slide height is 19.05 cm).")
+    embed_p.add_argument("--height-cm", type=float, default=1.6, help="Target height in cm (width auto-computed).")
+    embed_p.add_argument("--width-cm", type=float, default=None, help="Optional target width in cm (overrides --height-cm).")
+    embed_p.add_argument("--name", default="Equation", help="Shape name in slide.")
+    embed_p.set_defaults(func=cmd_embed_png)
 
     return parser
 
@@ -1575,6 +1720,25 @@ def cmd_audit(args: argparse.Namespace) -> int:
     res = audit_pptx_file(Path(args.pptx_file))
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0 if res["ok"] else 1
+
+
+def cmd_embed_png(args: argparse.Namespace) -> int:
+    try:
+        res = embed_png_into_slide(
+            Path(args.pptx_file),
+            args.slide,
+            Path(args.png),
+            x_cm=args.x_cm,
+            y_cm=args.y_cm,
+            height_cm=args.height_cm,
+            width_cm=args.width_cm,
+            name=args.name,
+        )
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0
+    except Exception as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, indent=2, ensure_ascii=False))
+        return 1
 
 
 def main(argv: Optional[List[str]] = None) -> int:
