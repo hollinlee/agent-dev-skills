@@ -23,6 +23,8 @@
 
 ## 核心技能（`skills/`）
 
+### 一、软件工程与 Superagent 编排技能
+
 | 技能目录 | 触发时机与职责 | 执行通道 |
 | :--- | :--- | :--- |
 | **`dev-delegate`** | **Superagent 的核心派活引擎**：经 `codex-cli` 调度外部模型池，支持 `explore`（只读调研）、`critique`（方案挑刺）、`implement`（契约实现）、`quick`（轻量有界直派）、`review`（独立审查），内置 `doctor` 自检、OS 沙箱切换、并行分片 `--shard`、独立 `thread_id` 续接与熔断机制 | `codex exec`（可配置 Worker 池） |
@@ -31,7 +33,25 @@
 | **`dev-review`** | 零 Token 确定性门禁 `verify_gate.py` & `ui_audit.py`（核查文件白名单、`.md` 禁令、死代码清理、硬编码与 AI 味反模式）+ 独立只读审查 + 2 轮熔断机制 | Python 脚本 + `dev-delegate` (`read-only`) |
 | **`dev-docs`** | **主动文档整理与漂移同步**：零 Token 体检脚本 `docs_audit.py`（盘点 `.md`、拦截未加白文档、断链、过期代码路径、重复标题、空壳/超长文档与 `git` 漂移）；**自动与 `dev-govern` 前后联动**（`init` 后盘点存量文档，`finish` 前原地整理同步） | Superagent + Python 脚本 |
 | **`dev-govern`** | 初始化/校验 `.agents/project-registry.yaml` 与精简 `AGENTS.md`；**人类门禁 2 实测验收后**强制执行 `sync-check` + 联动 `dev-docs` 原地整理白名单文档，通过 `finish` 门禁后再清理 `.dev/` 草稿 | Superagent + Python 脚本 |
-| **`shtu-slides`** | **上海科技大学学术幻灯片（PPTX 幻灯片母版 + LaTeX Beamer）**：内置 6 套 PowerPoint / Keynote / WPS 母版版式（`shtu-template.pptx` + 零依赖 `shtu_pptx.py`）与现代化 `shanghaitech.sty`（`#A60003` 三阶红页脚、等宽均分顶栏），支持 `init` / `audit` / `build` 全流程 | Superagent + Python 脚本 + PPTX / XeLaTeX |
+
+### 二、学术科研、论文写作与汇报技能
+
+> 以下 11 项科研写作与图表技能吸收并本土化自 [HKUSTDial/Supervisor-Skills](https://github.com/HKUSTDial/Supervisor-Skills)（科研主线技能及 `rebuttal-guidance` 遵循 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，`drawio-reconstruction` 遵循 MIT License），与 `shtu-slides` 共同覆盖「选题评估 → 文献调研 → 骨架规划 → 正文写作/润色 → 作图/重建 → 投稿前审稿 → Rebuttal → 学术汇报」全流程。
+
+| 技能目录 | 阶段 | 触发时机与职责 |
+| :--- | :--- | :--- |
+| **`idea-evaluator`** | 选题评估 | 5 维打分框架（更高/更快/更强/更省/更广）、致命缺陷早筛（含真实文献检索查重与数据证伪熔断）、生命周期与能力匹配、范式转移探针与审稿人式裁决 |
+| **`deep-research`** | 文献调研 | 综述级深度文献调查：冻结研究问题（RQs）→ 多对抗视角并行检索 → 两步引用核验 → MECE 分类综合与句内交叉对比 → 证据先行报告 |
+| **`tech-paper-template`** | 论文骨架 | 技术类 / 新问题类 Full Paper 逻辑骨架（7 格思考模板 + 4 项 CRITICAL 自洽检查 + 方法论大纲） |
+| **`benchmark-paper-template`** | 论文骨架 | Benchmark / Evaluation 类论文五支柱审计、六段式 Benchmark Intro 逻辑链、§2–§7 章节骨架与投稿前自查清单 |
+| **`intro-drafter`** | 正文写作 | 基于六段式内部脚手架直接产出可投稿级 Introduction 正文（15–25 篇核验引用、零占位符、去 AI 味；支持按需输出大纲） |
+| **`paper-writer`** | 正文写作 | 证据门控的论文正文写作（单段到整篇，覆盖 STEM 与非 STEM CER 范式）：强溯源 Evidence Map、防编造红线与独立上下文引用核验（可配合 `dev-delegate --role review`） |
+| **`paper-polish`** | 润色改写 | 忠于原意的学术语言润色：语法修复、证据强度措辞校准、去 AI 味、中文稿改写为投稿级英文，逐条标出可能触及科学含义的改动供确认 |
+| **`figure-designer`** | 科研作图 | 动机图（Figure 1）、方法总览图与实验结果图的范式选型、布局草图、配色/字号规范与通用视觉质检 |
+| **`drawio-reconstruction`** | 图表重建 | 将论文图、架构图、流程图、幻灯片或 UI 截图高保真重建为可编辑 `.drawio` 文件（含 `check_drawio.py` / `export_drawio.py` / `crop_assist.py` 与批量校验脚本） |
+| **`pre-submission-reviewer`** | 投稿审稿 | 顶会审稿人视角 5 维全面体检（宏观逻辑、写作细节、英文语法、LaTeX 格式、图表质量 + AI 禁用词/破折号全扫，可配合 `dev-delegate --role review` 独立执行） |
+| **`rebuttal-guidance`** | 审稿申诉 | 基于条件说服模型 `P(Z\|X,Y)` 的逐条 Rebuttal 策略指导：审稿人心态聚类匹配、分 concern 策略优先级、证据指针与防防御性措辞检查 |
+| **`shtu-slides`** | 学术汇报 | **上海科技大学学术幻灯片（PPTX 幻灯片母版 + LaTeX Beamer）**：内置 10 套 PowerPoint / Keynote / WPS 母版版式与现代化 `shanghaitech.sty`，支持 `init` / `audit` / `build` 与跨端公式渲染 |
 
 ---
 
