@@ -72,9 +72,7 @@ naive generation summarizes papers one at a time in isolation.
 > the related task Y, suggesting broader applicability despite the lower
 > headline number.
 
-**Operating rule**: every thematic paragraph contains at least one sentence
-that cites and compares two or more works. A paragraph citing a single work
-reads as an abstract, not a survey.
+**Operating rule**: compare verified works within a sentence when they address a common question under comparable conditions. With a single source, identify the scope and absence of corroboration. With no usable sources, report the search gap.
 
 ## Comparison-table design
 

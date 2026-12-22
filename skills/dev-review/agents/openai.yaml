@@ -1,0 +1,4 @@
+interface:
+  display_name: "代码审查与试用"
+  short_description: "分别从代码差异和实际用户入口检验变更，报告可复现的问题与验证缺口"
+  default_prompt: "请用 $dev-review 独立审查当前改动并安排黑盒试用，保留现有文件。"

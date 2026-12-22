@@ -1,14 +1,8 @@
 ---
 name: deep-research
 description: >-
-  综述级深度文献调研（文献综述、领域现状摸底、研究脉络梳理、多视角检索与引用核验）：
-  Runs a deep, survey-grade literature investigation on a research topic:
-  freezes research questions, searches from multiple adversarial
-  perspectives, verifies every citation, synthesizes evidence into a MECE
-  taxonomy with in-sentence cross-comparison, and answers the research
-  questions in an evidence-first report. Use when the user asks for a
-  literature review, a survey of a field, research landscape mapping, or a
-  deep dive into what is known about a topic.
+  围绕研究问题开展多视角文献检索，核验原文并综合争议和证据缺口。
+  Conduct a scholarly literature review, survey a field or map the research landscape across competing perspectives.
 license: CC-BY-NC-SA-4.0
 ---
 
@@ -46,10 +40,10 @@ up front and back-filled.
   search over scholarly indexes; otherwise shell access to public APIs
   (Crossref, Semantic Scholar, arXiv, DBLP). With no retrieval at all, this
   skill does not run: say so rather than writing a survey from memory.
-- **Sub-agents**: when the environment can spawn parallel sub-agents, each
-  search perspective runs as its own agent with a clean context; without
-  them, run the perspectives serially yourself. The method does not change,
-  only the execution.
+- **Sub-agents**: the coordinator assigns independent perspectives to
+  separately named researchers with fresh contexts when available. Use
+  serial searches for dependent questions or shared, rate-limited tools.
+  Each researcher handles one assignment without delegating further.
 
 ## Step 0: freeze the research brief
 
@@ -93,7 +87,7 @@ core keywords, a second round narrowed by what the first returned (method
 names, dataset names, terms of art). Keyword construction patterns and the
 discipline adjustments: references/search-strategy.md.
 
-When sub-agents are available, run one per perspective in parallel; each
+Each researcher records the search terms and sources for one perspective and
 returns candidate works with one-line findings. Then merge across
 perspectives and check blind spots: perspectives that returned almost
 nothing (a real gap, or bad keywords?), sub-directions no perspective
@@ -104,16 +98,15 @@ the pool, and discarded results that point somewhere uncovered.
 five-grade verdict, and the grey-zone rule (unconfirmable means unused):
 references/citation-protocol.md.
 
-Corpus size has no quota; coverage of every sub-direction (three or more
-works each) is the bar. Over-collecting is fine; the synthesis phase
-filters.
+Search each sub-direction and document any gaps. A sparse evidence base
+limits the claim. It never justifies adding irrelevant studies.
 
 ## Phase 2: synthesize
 
 With the verified corpus in hand: extract per-paper findings, cluster by
 theme into a MECE taxonomy, assign works to branches, then write the
 branches serially, each section citing only its assigned works. In-sentence
-cross-comparison is mandatory; contradictions are presented with condition
+cross-comparison applies where verified works are comparable. For a single source, attribute and bound the finding. Contradictions are presented with condition
 analysis, never averaged away. The full method:
 references/synthesis-framework.md.
 
@@ -132,15 +125,14 @@ Throughout, six internal gates guard quality (never shown to the reader):
 | Citation | references real and honestly quoted? | CRITICAL | re-verify; delete inventions |
 | Taxonomy | organized by theme, MECE? | MAJOR | redesign axes |
 | Calibration | claim strength matches evidence? | MAJOR | re-calibrate wording |
-| Weaving | in-sentence comparison present? | MAJOR | rewrite flagged sections |
+| Weaving | comparable works discussed together where available? | MAJOR | rewrite flagged sections |
 
 Detection questions and routes: references/quality-gates.md.
 
-The loop this creates is the point: a Coverage or Citation failure sends the
-work back to scouting for a **targeted** supplement (new works append to the
-corpus; the synthesis updates incrementally), not a restart. Iterate until
-every gate is CLEAR and the self-adversarial pass stops finding corrections.
-Depth is driven by the topic's complexity, not by a fixed round count.
+For a Coverage or Citation failure, retry the affected search and update
+only the relevant synthesis. Finish when the checks pass. If a targeted
+retry yields no new verified evidence or retrieval is exhausted, stop,
+narrow unsupported claims and disclose unresolved coverage.
 
 ## Presentation
 

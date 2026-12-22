@@ -11,8 +11,11 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
+import tempfile
+import zlib
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -84,62 +87,54 @@ def _render_main_tex(
 ) -> str:
     aspect_opt = f"[aspectratio={aspect}]" if aspect else ""
     ctex_line = "\\usepackage[UTF8]{ctex}\n" if lang == "zh" else ""
-    toc_title = "目录" if lang == "zh" else "Overview"
-    s1_title = "研究背景与动机" if lang == "zh" else "Background & Motivation"
-    s1_frame = "问题定义与核心挑战" if lang == "zh" else "Problem Statement & Key Challenges"
-    s2_title = "核心方法与实验" if lang == "zh" else "Method & Evaluation"
-    s2_frame = "方法概览" if lang == "zh" else "Proposed Approach"
-    s3_title = "总结与展望" if lang == "zh" else "Conclusion"
-    s3_frame = "主要结论" if lang == "zh" else "Key Takeaways"
-    thanks_cmd = (
-        r"\makeThankYouPage[感谢聆听]"
-        if lang == "zh"
-        else r"\makeThankYouPage[Thank You!]"
-    )
+    if lang == "zh":
+        title_comment = "填入报告标题和报告人。"
+        frames = [
+            ("问题", "说明研究对象与需要解决的问题。"),
+            ("方法", "用图或文字说明方法的关键步骤。"),
+            ("实验", "交代实验设置、对照条件和指标，再给出结果。"),
+            ("结论", "根据报告中的证据归纳结论。"),
+        ]
+    else:
+        title_comment = "Enter the talk title and presenter."
+        frames = [
+            ("Problem", "Introduce the research question and its setting."),
+            ("Method", "Describe the essential steps of the method."),
+            ("Evaluation", "State the setup, comparison conditions, and metrics before presenting results."),
+            ("Conclusion", "Summarize what the evidence supports."),
+        ]
+
+    if "]" in short_title:
+        short_title = f"{{{short_title}}}"
+    title_opt = f"[{short_title}]" if short_title else ""
+    title_line = f"\\setTitle{title_opt}{{{title}}}\n"
     subtitle_line = f"\\setSubtitle{{{subtitle}}}\n" if subtitle else ""
     date_line = f"\\setDate{{{date_str}}}\n" if date_str else ""
+    body = "".join(
+        f"\\section{{{name}}}\n"
+        f"\\begin{{frame}}{{{name}}}\n"
+        f"  % {comment}\n"
+        f"\\end{{frame}}\n\n"
+        for name, comment in frames
+    )
 
     return (
         f"\\documentclass{aspect_opt}{{beamer}}\n"
         f"{ctex_line}"
-        f"\\usepackage{{shanghaitech}}\n\n"
-        f"\\setTitle[{short_title}]{{{title}}}\n"
+        f"\\usepackage{{shanghaitech}}\n"
+        f"\\disableSectionFrames\n\n"
+        f"% {title_comment}\n"
+        f"{title_line}"
         f"{subtitle_line}"
         f"\\setAuthorName{{{author}}}\n"
         f"\\setAuthorEmail{{{email}}}\n"
         f"\\setInstituteName{{{institute}}}\n"
         f"{date_line}\n"
         f"\\begin{{document}}\n\n"
-        f"\\makeTitlePage[{toc_title}]\n\n"
-        f"\\section{{{s1_title}}}\n\n"
-        f"\\begin{{frame}}{{{s1_frame}}}\n"
-        f"  \\begin{{itemize}}\n"
-        f"    \\item 核心背景要点一\n"
-        f"    \\item 核心背景要点二\n"
-        f"      \\begin{{itemize}}\n"
-        f"        \\item 补充支撑事实或指标\n"
-        f"      \\end{{itemize}}\n"
-        f"    \\item 本次汇报要解决的关键挑战\n"
-        f"  \\end{{itemize}}\n"
+        f"\\begin{{frame}}\n"
+        f"  \\titlepage\n"
         f"\\end{{frame}}\n\n"
-        f"\\section{{{s2_title}}}\n\n"
-        f"\\begin{{frame}}{{{s2_frame}}}\n"
-        f"  \\begin{{block}}{{核心公式 / 关键结论}}\n"
-        f"    在此填写核心定义、定理或方法论摘要。\n"
-        f"    \\begin{{equation}}\n"
-        f"      \\mathcal{{L}}(\\theta) = \\frac{{1}}{{N}} \\sum_{{i=1}}^{{N}} \\ell\\bigl(f_\\theta(x_i), y_i\\bigr)\n"
-        f"    \\end{{equation}}\n"
-        f"  \\end{{block}}\n"
-        f"\\end{{frame}}\n\n"
-        f"\\section{{{s3_title}}}\n\n"
-        f"\\begin{{frame}}{{{s3_frame}}}\n"
-        f"  \\begin{{itemize}}\n"
-        f"    \\item 结论一：一句话概括最核心的成果\n"
-        f"    \\item 结论二：量化收益或关键实验发现\n"
-        f"    \\item 下一步工作：明确后续演进方向\n"
-        f"  \\end{{itemize}}\n"
-        f"\\end{{frame}}\n\n"
-        f"{thanks_cmd}\n\n"
+        f"{body}"
         f"\\end{{document}}\n"
     )
 
@@ -177,7 +172,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         short_title = _escape_tex_basic(args.short_title or args.title)
         subtitle = _escape_tex_basic(args.subtitle) if args.subtitle else ""
         author = _escape_tex_basic(args.author)
-        email = args.email.strip()
+        email = _escape_tex_basic(args.email.strip())
         institute = _escape_tex_basic(args.institute)
         date_str = _escape_tex_basic(args.date) if args.date else ""
 
@@ -563,6 +558,111 @@ def _detect_tex_engine(preferred: str, uses_ctex: bool) -> Tuple[Optional[str], 
     return None, None
 
 
+def valid_pdf_file(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    with path.open("rb") as stream:
+        if not re.fullmatch(rb"%PDF-[0-9]\.[0-9]", stream.read(8)):
+            return False
+        size = stream.seek(0, os.SEEK_END)
+        stream.seek(max(0, size - 1024))
+        trailer = re.search(rb"startxref\s+(\d+)\s+%%EOF\s*\Z", stream.read())
+        if not trailer or int(trailer[1]) >= size:
+            return False
+        stream.seek(int(trailer[1]))
+        prefix = stream.read(65536)
+        if re.match(rb"xref\s+\d+\s+[1-9]\d*\s+\d{10} \d{5} [nf]\b", prefix):
+            return True
+        obj = re.match(rb"\d+\s+\d+\s+obj\s*<<(.*?)>>\s*stream(?:\r\n|\n)", prefix.split(b"endobj", 1)[0], re.S)
+        if not obj:
+            return False
+        dictionary = obj[1]
+        return all(
+            re.search(pattern, dictionary)
+            for pattern in (
+                rb"/Type\s*/XRef\b",
+                rb"/Size\s+[1-9]\d*\b",
+                rb"/W\s*\[\s*\d+\s+\d+\s+\d+\s*\]",
+                rb"/Length\s+\d+\b",
+            )
+        )
+
+
+def valid_png_file(path: Path) -> bool:
+    with path.open("rb") as stream:
+        if stream.read(8) != b"\x89PNG\r\n\x1a\n":
+            return False
+        first = True
+        has_data = False
+        while header := stream.read(8):
+            if len(header) != 8:
+                return False
+            length = int.from_bytes(header[:4], "big")
+            kind = header[4:]
+            if first != (kind == b"IHDR") or (first and length != 13):
+                return False
+            first = False
+            crc = zlib.crc32(kind)
+            remaining = length
+            while remaining:
+                block = stream.read(min(remaining, 65536))
+                if not block:
+                    return False
+                crc = zlib.crc32(block, crc)
+                remaining -= len(block)
+            if stream.read(4) != crc.to_bytes(4, "big"):
+                return False
+            if kind == b"IDAT" and length:
+                has_data = True
+            if kind == b"IEND":
+                return length == 0 and has_data and not stream.read(1)
+    return False
+
+
+def publish_previews(images: List[Path], directory: Path) -> List[str]:
+    destinations = [directory / image.name for image in images]
+    for dest in destinations:
+        if dest.is_symlink() or (dest.exists() and not dest.is_file()):
+            raise ValueError(f"Cannot replace preview path: {dest}")
+    backup = images[0].parent / "previous"
+    backup.mkdir()
+    previous = set(preview_images(directory))
+    for old in previous:
+        shutil.copy2(old, backup / old.name)
+    stale = previous.difference(destinations)
+    published = []
+    removed = []
+    old_mask = None
+    if hasattr(signal, "pthread_sigmask"):
+        old_mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM, signal.SIGINT})
+    try:
+        for image, dest in zip(images, destinations):
+            image.replace(dest)
+            published.append(dest)
+        for old in stale:
+            old.unlink()
+            removed.append(old)
+    except BaseException:
+        for dest in published + removed:
+            if dest in previous:
+                (backup / dest.name).replace(dest)
+            else:
+                dest.unlink(missing_ok=True)
+        raise
+    finally:
+        if old_mask is not None:
+            signal.pthread_sigmask(signal.SIG_SETMASK, old_mask)
+    return [str(dest) for dest in destinations]
+
+
+def preview_images(directory: Path) -> List[Path]:
+    return sorted(
+        p
+        for p in directory.glob("slide-*.png")
+        if re.fullmatch(r"slide-[0-9]+\.png", p.name) and not p.is_symlink() and p.is_file()
+    )
+
+
 def cmd_build(args: argparse.Namespace) -> int:
     tex_path = Path(args.tex_file).resolve()
     if not tex_path.is_file():
@@ -589,51 +689,74 @@ def cmd_build(args: argparse.Namespace) -> int:
         return 2
 
     cwd = tex_path.parent
-    if tool_kind == "tectonic":
-        cmd = [resolved, tex_path.name]
-        runs = [cmd]
-        engine = "tectonic"
-    elif tool_kind == "latexmk":
-        cmd = [resolved, f"-{engine}", "-interaction=nonstopmode", "-halt-on-error", tex_path.name]
-        runs = [cmd]
-    else:
-        cmd = [resolved, "-interaction=nonstopmode", "-halt-on-error", tex_path.name]
-        runs = [cmd, cmd]  # Two passes for TOC & total page count
-
-    last_proc: Optional[subprocess.CompletedProcess[str]] = None
-    for cmd_run in runs:
-        last_proc = subprocess.run(
-            cmd_run,
-            cwd=str(cwd),
-            capture_output=True,
-            text=True,
-            timeout=args.timeout,
-            check=False,
-        )
-        if last_proc.returncode != 0:
-            tail = "\n".join((last_proc.stdout or last_proc.stderr or "").splitlines()[-25:])
+    pdf_path = tex_path.with_suffix(".pdf")
+    with tempfile.TemporaryDirectory(dir=cwd) as tmp:
+        if tool_kind == "tectonic":
+            cmd = [resolved, "--outdir", tmp, tex_path.name]
+            runs = [cmd]
+            engine = "tectonic"
+        elif tool_kind == "latexmk":
+            cmd = [
+                resolved,
+                f"-outdir={tmp}",
+                f"-{engine}",
+                "-interaction=nonstopmode",
+                "-halt-on-error",
+                tex_path.name,
+            ]
+            runs = [cmd]
+        else:
+            cmd = [
+                resolved,
+                f"-output-directory={tmp}",
+                "-interaction=nonstopmode",
+                "-halt-on-error",
+                tex_path.name,
+            ]
+            runs = [cmd, cmd]  # Two passes for TOC & total page count
+        staged = Path(tmp) / pdf_path.name
+        try:
+            for cmd_run in runs:
+                last_proc = subprocess.run(
+                    cmd_run,
+                    cwd=cwd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    errors="replace",
+                    timeout=args.timeout,
+                    check=True,
+                )
+            if not valid_pdf_file(staged):
+                raise ValueError("Compiler produced no valid PDF header or trailer.")
+            log_file = staged.with_suffix(".log")
+            combined_log = last_proc.stdout or ""
+            if log_file.is_file():
+                combined_log += "\n" + log_file.read_text(encoding="utf-8", errors="ignore")
+            staged.replace(pdf_path)
+        except (
+            KeyboardInterrupt,
+            OSError,
+            ValueError,
+            subprocess.SubprocessError,
+        ) as exc:
+            output = getattr(exc, "output", "") or ""
+            if isinstance(output, bytes):
+                output = output.decode(errors="replace")
+            status = getattr(exc, "returncode", 1)
             print(
                 json.dumps(
                     {
                         "ok": False,
                         "engine": engine,
-                        "exit_code": last_proc.returncode,
                         "tex_file": str(tex_path),
-                        "log_tail": tail,
-                    },
-                    indent=2,
-                    ensure_ascii=False,
+                        "exit_code": status,
+                        "error": str(exc) or type(exc).__name__,
+                        "log_tail": "\n".join(output.splitlines()[-25:]),
+                    }
                 )
             )
-            return last_proc.returncode
-
-    pdf_path = tex_path.with_suffix(".pdf")
-    combined_log = "\n".join(
-        part for part in [(last_proc.stdout if last_proc else ""), (last_proc.stderr if last_proc else "")] if part
-    )
-    log_file = tex_path.with_suffix(".log")
-    if log_file.is_file():
-        combined_log += "\n" + log_file.read_text(encoding="utf-8", errors="ignore")
+            return status
     overfull_warnings = sorted(
         {ln.strip() for ln in combined_log.splitlines() if "Overfull \\vbox" in ln or "Overfull \\hbox" in ln}
     )
@@ -645,17 +768,46 @@ def cmd_build(args: argparse.Namespace) -> int:
         if pdftoppm:
             preview_dir = cwd / "preview"
             preview_dir.mkdir(exist_ok=True)
-            for old in preview_dir.glob("slide-*.png"):
-                old.unlink()
-            subprocess.run(
-                [pdftoppm, "-png", "-r", "150", str(pdf_path), str(preview_dir / "slide")],
-                cwd=str(cwd),
-                capture_output=True,
-                text=True,
-                timeout=60,
-                check=False,
-            )
-            preview_files = sorted(str(p) for p in preview_dir.glob("slide-*.png"))
+            with tempfile.TemporaryDirectory(dir=preview_dir) as tmp:
+                try:
+                    subprocess.run(
+                        [
+                            pdftoppm,
+                            "-png",
+                            "-r",
+                            "150",
+                            str(pdf_path),
+                            str(Path(tmp) / "slide"),
+                        ],
+                        cwd=cwd,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                        errors="replace",
+                        timeout=args.timeout,
+                        check=True,
+                    )
+                    images = preview_images(Path(tmp))
+                    if not images or any(not valid_png_file(p) for p in images):
+                        raise ValueError("Converter produced no complete PNG previews.")
+                    preview_files = publish_previews(images, preview_dir)
+                except (
+                    KeyboardInterrupt,
+                    OSError,
+                    ValueError,
+                    subprocess.SubprocessError,
+                ) as exc:
+                    print(
+                        json.dumps(
+                            {
+                                "ok": False,
+                                "error": str(exc) or type(exc).__name__,
+                                "pdf_file": str(pdf_path),
+                                "preview_error": str(getattr(exc, "output", "") or exc),
+                            }
+                        )
+                    )
+                    return 1
         else:
             preview_warning = "`pdftoppm` not found in PATH; skipped PNG slide preview rendering."
 
@@ -682,10 +834,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     init_p = sub.add_parser("init", help="Scaffold a new SHTU-Beamer slide deck directory.")
     init_p.add_argument("target_dir", help="Output directory for the slide deck.")
-    init_p.add_argument("--title", default="学术汇报标题", help="Presentation full title.")
+    init_p.add_argument("--title", default="", help="Presentation full title.")
     init_p.add_argument("--short-title", default="", help="Short title shown in footer (defaults to --title).")
     init_p.add_argument("--subtitle", default="", help="Optional presentation subtitle.")
-    init_p.add_argument("--author", default="Author Name", help="Presenter name.")
+    init_p.add_argument("--author", default="", help="Presenter name.")
     init_p.add_argument("--email", default="", help="Presenter email (e.g. name@shanghaitech.edu.cn).")
     init_p.add_argument("--institute", default="ShanghaiTech University", help="Institute/School name.")
     init_p.add_argument("--date", default="", help="Custom date string (defaults to \\today).")

@@ -1,5 +1,4 @@
-<!-- Canonical copy. If this file is duplicated into another skill, edit THIS copy
-     (paper-writer/references/) and re-sync; scripts/check_shared_sync.py enforces parity. -->
+<!-- Canonical copy. Keep bundled copies in sync. Checked by tests/test_text_regression.py. -->
 
 # Prose delivery discipline
 

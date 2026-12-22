@@ -1,5 +1,4 @@
-<!-- Canonical copy. If this file is duplicated into another skill, edit THIS copy
-     (paper-writer/references/) and re-sync; scripts/check_shared_sync.py enforces parity. -->
+<!-- Canonical copy. Keep bundled copies in sync. Checked by tests/test_text_regression.py. -->
 
 # Citation verification ladder
 
@@ -37,8 +36,7 @@ retrieval instead of on the model being honest with itself.
 **The discipline never degrades; only the verification mechanism degrades, and
 any degradation is disclosed to the user in the delivery note.**
 
-- **Rung 1, fresh-context verifier (preferred).** If the environment can spawn
-  a sub-agent with a clean context, dispatch one. Its input is only the prose
+- **Rung 1, fresh-context verifier (preferred).** When authorized, assign verification to a separate reviewer with a clean context. A delegated drafter should return the materials to the coordinator for that handoff. Its input is only the prose
   (with citation marks) and the reference list. It does not receive the
   drafting reasoning, so the writer's confidence cannot contaminate the check.
   It verifies each entry with the session's literature-search capability.

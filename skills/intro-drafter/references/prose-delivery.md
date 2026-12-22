@@ -1,5 +1,4 @@
-<!-- Copy. Canonical lives at paper-writer/references/prose-delivery.md; edit the canonical,
-     then re-sync. scripts/check_shared_sync.py enforces parity. -->
+<!-- Copy. Edit paper-writer/references/prose-delivery.md first. Checked by tests/test_text_regression.py. -->
 
 # Prose delivery discipline
 

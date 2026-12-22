@@ -1,0 +1,53 @@
+# 主管怎样使用任务记录
+
+`supervise.py` 是本地登记与派工检查工具。主管实际调用宿主的启动、消息、等待和中断功能。脚本不启动代理、不在后台定时询问，也无法自行判断产物质量。短串行任务可用同样的交接规则在会话内完成。
+
+## 先把工作拆成可验收的单项
+
+参考[订单页改版与导出](team.example.json)。从目标仓库根目录运行，按实际安装位置设置 `base`。任务说明用 JSON 数组，每项列出 `id`、`role`、`goal`、`accept`、`depends_on`、`reads`、`writes`、`resources`。空列表也要写出。`solve` 另需 `reason`。有实现时需有一个下游 `trial` 覆盖所有实现。代码审查与试用是两份独立作业。安排代码审查时，其中至少一次也应覆盖整合后的实现。
+
+- 只有主管判断确实可以独立执行的项才写相同 `parallel` 组名。即使同组，前置项未签收、文件或独占资源冲突也会被挡住。同一任务只用一份记录，勿以不同任务 ID 或两种执行通道绕过检查。输入不确定时去掉组名。
+- 路径相对仓库根目录。声明实际目标，通配符按保守方式处理。避开通配范围内的符号链接、硬链接和其他文件别名。有疑问时用共享资源名串行处理。声明不能替代权限隔离。正式契约存在时，写入项也须符合 `plan.md`。计划只在调研后才确定时，可先完成调研，再为已确定的实施阶段建记录。
+- 调研两路可以并行。签收技术契约后，示例允许视觉设计和后端开发同时开始。前端要等设计交稿。两端整合后，独立审查与黑盒试用可以分开做。共享查询构造器若还需变更，先把它作为单独的前置作业签收。
+
+```bash
+base=skills/dev-delegate
+board="$base/scripts/supervise.py"
+python3 "$board" --task-id orders init "$base/references/team.example.json" --interval 120
+python3 "$board" --task-id orders status
+python3 "$board" --task-id orders reserve page
+```
+
+`next_batch` 是当前兼容的一批，实际数量仍受宿主限制。主管逐项 `reserve`，成功才启动。只转发返回的 `assignment` 与必要输入，不要转发整份状态或其他人的汇报。每次 `reserve` 返回新的 `attempt`，之后绑定、汇报、提交、签收、返修和换人都必须带上本次 `--attempt`。拒绝过期决策，先重读当前产物再决定。用宿主返回的真实 ID 绑定，以下 `$handle` 代表该 ID。
+
+```bash
+python3 "$board" --task-id orders bind page --attempt 1 --handle "$handle"
+python3 "$board" --task-id orders progress page --handle "$handle" --attempt 1 --note "已定位请求构造函数，正在核对分页字段"
+python3 "$board" --task-id orders submit page --handle "$handle" --attempt 1 --note "已交付请求样例和调用点"
+python3 "$board" --task-id orders accept page --attempt 1 --note "已与第二页网络请求核对，分页参数一致"
+```
+
+## 把派单交给原生智能体
+
+1. 读取本次可用的原生工具和模型。按 `tier` 选模型，按 `name` 标识实例，给专员 `instructions`、单项任务和必要原始输入。宿主支持时用独立上下文启动，例如 `fork_turns="none"`，尤其是 Vera 与 Echo。只给 Echo 稳定的用户入口、版本、测试数据和期望。不要复制整个主管对话。
+2. 绑定宿主返回的身份，保存 `attempt` 与 `check_in_seconds`。跟进原实例时用消息或续接功能。结果提前返回就立即核验，不必等待时限。等待中的独立工作可以继续。
+3. 每次启动前重新检查依赖、可用名额和资源。记录只保护已声明的范围，不能探测未申报的端口、外部写入或跨项目使用的同一数据库。
+
+## 跟进、返修和换人
+
+- 主管在约定间隔查看 `status` 的 `check_in_due`。原生客户端优先向活跃代理发送一次具体询问，用真实回复更新 `progress`。已结束的代理按宿主能力续接。重启后先核对现存句柄。`reserved` 也会到期提醒，先确认是否已实际启动。
+- `submit` 只登记证据，保留范围直至主管签收。`review` 和 `trial` 提交须另带 `--verdict pass|fail|blocked`。只有主管看过产物才可 `accept`，失败或未测不能签收。
+- 需要修正时用 `revise <id> --attempt <轮次> --note "位置、差距、要求和复验例"`。重新 `reserve` 并 `bind` 同一人，使用新 `attempt`。返修已签收的上游前，先停止受影响的在途下游并释放占用。原下游结论随之失效，重测用新实例。
+- 反馈后又交出同类错误，或确认无法继续时，先在宿主中停止原实例、检查有无残留写进程，再 `replace <id> --attempt <轮次> --stopped --note "可保留产物、缺口、复验条件"`。`--stopped` 是主管对实际停机的确认，不会替你关闭线程。然后重新 `reserve`、启动新实例、用新句柄 `bind`。旧回报不得计入结果。
+- 真实的操作、诊断和环境权限由主管承担。记录保存在 `.dev/tasks/<id>/team.json`，不要写入密钥。`complete` 只表示声明的作业已签收。手工改动或环境变化后要主动重开受影响的上游，禁止沿用旧验证。
+
+## 原生具名代理
+
+不安装配置也能按岗位指令与实例名派工。若用户希望为项目长期配置 [Codex 自定义代理](https://learn.chatgpt.com/docs/agent-configuration/subagents)，先从可用模型清单选型，再生成文件。以下变量代表三个实际可用的模型 ID。轻量与常规可以共用同一非最高档模型。
+
+```bash
+python3 "$base/scripts/crew.py"
+python3 "$base/scripts/crew.py" --export .codex/agents --light "$light" --standard "$standard" --frontier "$frontier"
+```
+
+生成器不会覆盖同名文件。自定义 TOML 中的模型设置优先于启动时的选择。原生代理继承父会话的权限，岗位要求只读不会增加系统沙箱。使用技能、项目指令或用户实际允许的委派方式。若无法指定模型、独立上下文或联系运行中的代理，明确披露对应限制。

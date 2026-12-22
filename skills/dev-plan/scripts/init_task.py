@@ -8,8 +8,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Any, Dict
-
+from typing import Any
 
 SAFE_TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 
@@ -22,28 +21,13 @@ def find_repo_root(start: Path) -> Path:
     return cur
 
 
-def ensure_dev_gitignored(repo_root: Path) -> bool:
-    gitignore = repo_root / ".gitignore"
-    entry = ".dev/"
-    if gitignore.is_file():
-        lines = [ln.strip() for ln in gitignore.read_text(encoding="utf-8").splitlines()]
-        if entry in lines or ".dev" in lines or "/.dev/" in lines:
-            return False
-        content = gitignore.read_text(encoding="utf-8")
-        suffix = "" if content.endswith("\n") or not content else "\n"
-        gitignore.write_text(f"{content}{suffix}{entry}\n", encoding="utf-8")
-        return True
-    gitignore.write_text(f"{entry}\n", encoding="utf-8")
-    return True
-
-
-def load_yaml_via_sibling(path: Path) -> Dict[str, Any]:
+def load_yaml_via_sibling(path: Path) -> dict[str, Any]:
     dispatch_dir = Path(__file__).resolve().parents[2] / "dev-delegate" / "scripts"
     if dispatch_dir.is_dir():
         sys.path.insert(0, str(dispatch_dir))
-        import codex_dispatch  # type: ignore
+        import dev_contract  # type: ignore
 
-        return codex_dispatch.parse_simple_yaml(path.read_text(encoding="utf-8"))
+        return dev_contract.parse_simple_yaml(path.read_text(encoding="utf-8"))
     return {}
 
 
@@ -59,11 +43,14 @@ def main() -> int:
         return 2
 
     repo_root = Path(args.repo_root).resolve() if args.repo_root else find_repo_root(Path.cwd())
-    gitignore_updated = ensure_dev_gitignored(repo_root)
 
     task_dir = repo_root / ".dev" / "tasks" / args.task_id
     task_dir.mkdir(parents=True, exist_ok=True)
-    title = args.title.strip() or args.task_id
+    # Keep a standalone plan out of git without editing the project's own .gitignore.
+    ignore = task_dir / ".gitignore"
+    if not ignore.exists():
+        ignore.write_text("*\n", encoding="utf-8")
+    title = " ".join(args.title.splitlines()).strip() or args.task_id
 
     explore_file = task_dir / "explore.md"
     if not explore_file.exists():
@@ -77,7 +64,7 @@ def main() -> int:
             "- \n\n"
             "## 3. 待淘汰旧逻辑 / 死代码清理候选\n"
             "- \n\n"
-            "## 4. 快速本地校验命令（Fast Checks）\n"
+            "## 4. 复现步骤、基线数据与能捕获反例的检查\n"
             "- \n",
             encoding="utf-8",
         )
@@ -86,7 +73,11 @@ def main() -> int:
     if not plan_file.exists():
         template_path = Path(__file__).resolve().parents[1] / "references" / "plan.template.md"
         template = template_path.read_text(encoding="utf-8")
-        rendered = template.replace("<task-id>", args.task_id).replace("<short human-readable title>", title).replace("<Title>", title)
+        rendered = (
+            template.replace("<task-id>", args.task_id)
+            .replace('"<short human-readable title>"', json.dumps(title, ensure_ascii=False))
+            .replace("<Title>", title)
+        )
         plan_file.write_text(rendered, encoding="utf-8")
 
     registry_path = repo_root / ".agents" / "project-registry.yaml"
@@ -99,12 +90,12 @@ def main() -> int:
         "task_dir": str(task_dir.relative_to(repo_root)),
         "explore_file": str(explore_file.relative_to(repo_root)),
         "plan_file": str(plan_file.relative_to(repo_root)),
-        "gitignore_updated": gitignore_updated,
+        "gitignore_updated": False,
         "registry_found": registry_exists,
         "registry_hint": (
             "Loaded .agents/project-registry.yaml"
             if registry_exists
-            else "WARNING: .agents/project-registry.yaml not found. Run dev-govern `init` to bootstrap asset tracking."
+            else "No registry. Inspect existing assets directly. Project governance is optional."
         ),
         "registered_assets": registry_data.get("assets", {}) if isinstance(registry_data, dict) else {},
         "docs_whitelist": registry_data.get("docs_whitelist", []) if isinstance(registry_data, dict) else [],

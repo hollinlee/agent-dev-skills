@@ -52,9 +52,9 @@ def find_repo_root(start: Path) -> Path:
 def load_yaml(text: str) -> Dict[str, Any]:
     dispatch_dir = Path(__file__).resolve().parents[2] / "dev-delegate" / "scripts"
     sys.path.insert(0, str(dispatch_dir))
-    import codex_dispatch  # type: ignore
+    import dev_contract  # type: ignore
 
-    return codex_dispatch.parse_simple_yaml(text)
+    return dev_contract.parse_simple_yaml(text)
 
 
 def find_repo_markdown_files(repo_root: Path) -> List[str]:

@@ -1,14 +1,8 @@
 ---
 name: paper-writer
 description: >-
-  证据门控的学术论文正文写作（写论文段落/章节/初稿、严格溯源、禁止编造、独立引用核查）：
-  Drafts publishable paper prose from the author's own materials, from a
-  single paragraph to a full manuscript, across STEM and non-STEM fields.
-  Every factual claim traces to user input, verified retrieval, or field
-  common knowledge; citations pass an independent verification ladder;
-  delivery is clean prose with zero placeholder tags. Use when the user asks
-  to write a section, turn an idea or results into paper text, or draft a
-  full paper.
+  把研究材料与已核实的结果写成论文段落、章节或初稿，逐项核查事实和引用。
+  Draft academic paper prose, sections or a manuscript from research notes and evidence with citation verification.
 license: CC-BY-NC-SA-4.0
 ---
 
@@ -75,8 +69,7 @@ are missing:
   claims at citation level, and disclose in the delivery note that no
   independent retrieval was possible.
 - **Fresh-context sub-agents**: used for independent citation verification
-  (in `agent-dev-skills`, can run via a fresh sub-agent or `dev-delegate --role review`
-  in `read-only` sandbox). Without them, fall to the same-context grounding rung.
+  by a verifier separate from the drafter, when authorized. Without an independent verifier, fall to the same-context grounding rung.
   The ladder and its disclosure rules: see references/verification-ladder.md.
 
 The evidence rules above never degrade; only the verification mechanism does,
@@ -112,9 +105,8 @@ Before any words, lay out what the evidence base contains.
 1. Inventory the user's materials. When they live in workspace files, read
    the files and record paths; do not ask the user to paste what you can
    read.
-2. Build the literature pool with two or three retrieval rounds under
-   different keywords (target scale: on the order of twenty works for a full
-   paper; coverage matters, the number does not).
+2. Build the literature pool using the search guidance below. In closed-book
+   mode, restrict it to the author's supplied materials.
 3. Identify evidence gaps: which planned claims currently have no L1-L3
    source?
 
@@ -163,8 +155,7 @@ Hard writing rules:
    mechanisms, magnitudes, procedures, identifiers) are the ban list;
    omission beats plausible invention every time.
 4. **Separate real from planned results.** Confirmed results: "we observe",
-   "results show". Expected or unconfirmed: "the authors report",
-   "preliminary results suggest".
+   "results show". For planned work, state what will be tested. Attribute reported observations to their source and label preliminary observations only when supplied.
 5. **Never oversell for the author.** Without evidence: "may", "shows
    promise for", "is expected to".
 6. **Each section does its own job, once.** Introduction makes the reader
@@ -207,12 +198,13 @@ Three parts, in order:
    references/verification-checklist.md: facts, evidence matching,
    cross-section discipline, AI-trace scan, formulas and tables, delivery
    format.
-2. **Independent citation verification.** Mandatory for full papers, Final
-   mode, or three or more citations; a fresh-context sub-agent receives only
-   the prose and the reference list and verifies every entry through
-   retrieval. Statuses, resolution routes, and the degradation ladder:
-   references/verification-ladder.md. Delivery waits until no unresolved
-   problem entries remain.
+2. **Citation verification.** For a manuscript with citations, run this
+   check for full papers, multi-section drafts, Final mode or three or more
+   citations. A delegated writer hands the prose and reference list back to
+   the coordinator. Give a fresh verifier only those two items and ask for
+   sources supporting each citation. When independent retrieval is unavailable,
+   use the applicable fallback in references/verification-ladder.md and
+   disclose what remains unchecked. Keep unresolved claims out of the draft.
 3. **Know what review cannot do.** Same-context review reliably catches
    mechanical issues (numbering, format, cross-section duplication). It
    cannot reliably catch its own semantic fabrication; a model that invented
@@ -243,11 +235,10 @@ Reference density (guidance, not quota): a full Introduction typically weaves
 15-30; Methods 3-8 (cited methods, datasets, protocols); Discussion 5-15; a
 full paper on the order of 20-40.
 
-**Search before writing, not after.** Before drafting any section, run three
-to five retrieval rounds under different angles: core terminology; method or
-model names; application domain; venue or author names. The retrieved works
-are the material the argument is organized around, not decoration attached
-afterwards.
+**Search before drafting.** When retrieval is available, reuse verified
+sources across sections. Search uncovered claims by core terminology, method
+names, domain, venue or author. Stop when the claims are supported or the
+search no longer adds evidence. Narrow or omit unsupported claims.
 
 Retrieval returns metadata (L3), which supports citation-level statements
 only: "Recent work by Author et al. addressed X using Y" is fine; "their

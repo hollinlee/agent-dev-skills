@@ -1,14 +1,8 @@
 ---
 name: paper-polish
 description: >-
-  忠于原意的学术论文语言润色（论文润色、去 AI 味、措辞分寸校准、中文稿改写投稿级英文）：
-  Polishes existing academic prose while preserving the author's meaning:
-  grammar and flow repair, tone calibration against evidence strength, AI-tone
-  removal, and Chinese-to-English rewriting at submission quality. Never
-  fabricates data, citations, or claims, and flags any edit that could change
-  scientific meaning. Use when the user asks to polish a draft, fix awkward
-  wording, remove AI flavor, translate a Chinese manuscript into publishable
-  English, or tone down overclaiming.
+  润色现有论文或将中文稿改写成学术英文，保留原意并标出可能改变科学含义的修改。
+  Polish existing academic writing, translate Chinese drafts into English, reduce AI-like phrasing or calibrate overclaims.
 license: CC-BY-NC-SA-4.0
 ---
 
@@ -70,6 +64,8 @@ one the author wrote?" Every "not quite" is a place you must flag.
 
 Polishing means saying what the author already wrote, better. It does not mean
 completing the content.
+
+Preserve differences in the author's terminology, scope, and certainty across passages. Ask before harmonizing a difference that may change meaning.
 
 Add nothing that is not in the original:
 
@@ -202,8 +198,7 @@ not translate line by line.
 ## Working on files versus pasted text
 
 When the draft lives in files in the workspace (LaTeX or Markdown), work on the
-files directly: make the edits in place, and let the version diff serve as the
-precise change record. Then give the author a short note listing only the
+current working text, preserving any pre-existing edits. Compare the polished file with the author's version at the start of the pass. If no reliable comparison is available, keep the source and deliver a polished copy. Then give the author a short note listing only the
 meaning-risk items to confirm. This beats a prose description of edits, because
 every change is inspectable.
 

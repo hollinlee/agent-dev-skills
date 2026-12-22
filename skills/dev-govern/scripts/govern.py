@@ -11,10 +11,14 @@ import re
 import shutil
 import subprocess
 import sys
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import unquote
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dev-delegate" / "scripts"))
+from dev_contract import parse_simple_yaml as load_yaml
+from task_state import state_file_lock
 
 IGNORED_WALK_DIRS = {
     ".git",
@@ -68,14 +72,6 @@ def find_repo_root(start: Path) -> Path:
         if (candidate / ".git").exists() or (candidate / ".agents").exists():
             return candidate
     return cur
-
-
-def load_yaml(text: str) -> Dict[str, Any]:
-    dispatch_dir = Path(__file__).resolve().parents[2] / "dev-delegate" / "scripts"
-    sys.path.insert(0, str(dispatch_dir))
-    import codex_dispatch  # type: ignore
-
-    return codex_dispatch.parse_simple_yaml(text)
 
 
 def extract_frontmatter(md_text: str) -> Dict[str, Any]:
@@ -682,6 +678,37 @@ def cmd_sync_check(repo_root: Path, task_id: Optional[str], base_ref: Optional[s
     return 0 if report["ok"] else 1
 
 
+def task_snapshot(directory: Path) -> Dict[str, Any]:
+    state_path = directory / "state.json"
+    state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {}
+    board = directory / "team.json"
+    jobs = {}
+    if board.is_file():
+        data = json.loads(board.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not data.get("jobs"):
+            raise ValueError("Missing team jobs")
+        jobs = {key: job["state"] for key, job in data["jobs"].items()}
+    return {**state, "team": jobs}
+
+
+def pending_work(directory: Path) -> List[Dict[str, Any]]:
+    try:
+        state = task_snapshot(directory)
+    except (ValueError, OSError, TypeError, KeyError, AttributeError) as exc:
+        return [{"type": "INVALID_TASK_STATE", "message": str(exc)}]
+    issues = []
+    pending = {k: v for k, v in state["team"].items() if v != "accepted"}
+    if pending:
+        issues.append({"type": "TEAM_PENDING", "jobs": pending})
+    if state.get("active_runs"):
+        issues.append({"type": "WORKERS_ACTIVE", "runs": sorted(state["active_runs"])})
+    if (state.get("requires_trial") or state.get("trial_runs")) and state.get("last_trial_verdict") != "PASS":
+        issues.append({"type": "TRIAL_PENDING", "message": "Obtain an independent trial on the current build."})
+    if state.get("review_round") and state.get("last_review_verdict") != "PASS":
+        issues.append({"type": "REVIEW_PENDING", "message": "Resolve the outstanding review on the current build."})
+    return issues
+
+
 def cmd_status(repo_root: Path) -> int:
     tasks_root = repo_root / ".dev" / "tasks"
     tasks: List[Dict[str, Any]] = []
@@ -689,8 +716,7 @@ def cmd_status(repo_root: Path) -> int:
         for entry in sorted(tasks_root.iterdir()):
             if not entry.is_dir():
                 continue
-            state_file = entry / "state.json"
-            state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.is_file() else {}
+            state = task_snapshot(entry)
             tasks.append(
                 {
                     "task_id": entry.name,
@@ -701,6 +727,10 @@ def cmd_status(repo_root: Path) -> int:
                     "rework_count": state.get("rework_count", 0),
                     "review_round": state.get("review_round", 0),
                     "last_review_verdict": state.get("last_review_verdict"),
+                    "last_trial_verdict": state.get("last_trial_verdict"),
+                    "requires_trial": state.get("requires_trial", False),
+                    "active_runs": state.get("active_runs", {}),
+                    "team": state["team"],
                     "escalated": state.get("escalated", False),
                     "escalation_reason": state.get("escalation_reason"),
                 }
@@ -790,23 +820,26 @@ def cmd_finish(
             }
         )
 
-    if blocking_reasons:
-        result = {
-            "ok": False,
-            "task_id": task_id,
-            "drafts_removed": False,
-            "blocking_reasons": blocking_reasons,
-            "sync_check": sync_report,
-            "validation": validation,
-        }
-        print(json.dumps(result, indent=2, ensure_ascii=False))
-        return 1
-
     task_dir = repo_root / ".dev" / "tasks" / task_id
     removed = False
-    if task_dir.is_dir():
-        shutil.rmtree(task_dir)
-        removed = True
+    exists = task_dir.is_dir()
+    with state_file_lock(task_dir) if exists else nullcontext():
+        if exists:
+            blocking_reasons.extend(pending_work(task_dir))
+        if blocking_reasons:
+            result = {
+                "ok": False,
+                "task_id": task_id,
+                "drafts_removed": False,
+                "blocking_reasons": blocking_reasons,
+                "sync_check": sync_report,
+                "validation": validation,
+            }
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 1
+        if exists:
+            shutil.rmtree(task_dir)
+            removed = True
 
     warnings: List[str] = []
     if no_doc_impact is not None:

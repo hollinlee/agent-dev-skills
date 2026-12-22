@@ -1,14 +1,8 @@
 ---
 name: drawio-reconstruction
 description: >-
-  高保真参考图转可编辑 Draw.io 重建（将论文图、架构图、流程图、幻灯片图或 UI 截图重建为 .drawio XML 并导出 PNG 视觉审计）：
-  Reconstructs reference images into high-fidelity, editable Draw.io files with
-  rendered previews: native Draw.io elements carry text and structure, SVG covers
-  simple icons that match the reference, and cropped or transparent PNGs preserve
-  complex visuals. Use when the user wants a diagram image, research figure,
-  architecture diagram, slide, UI screenshot, or image folder turned into `.drawio`
-  XML; batch requests use a manifest with bounded parallelism when available and a
-  full-fidelity serial fallback otherwise.
+  将参考图或一批图片重建为可编辑的 Draw.io 图表，导出预览并核对视觉差异。
+  Reconstruct diagram images, research figures, slides or UI screenshots as editable Draw.io XML with PNG previews and visual audits.
 license: MIT
 ---
 
@@ -47,7 +41,7 @@ Before opening images for detailed visual analysis, decide whether the request i
 
 - Treat the request as batch reconstruction when it names a folder, multiple image files, a glob/pattern, or any target that resolves to **2 or more image entries**.
 - Create and review the manifest before detailed per-image work begins.
-- When sub-agent tooling is available and useful, use a bounded worker pool no larger than the available concurrency and the number of pending images. Give each active worker exactly one image and an exclusive write set for that image's `.drawio`, exported `.png`, audit file, and private asset/crop directory. Reuse a free slot for the next image instead of trying to start every worker at once.
+- When sub-agent tooling is available and useful, use a bounded worker pool no larger than the available concurrency and the number of pending images. The coordinating agent may run entries in parallel only when their outputs, temporary directories, and runtime resources are independent. Assign each worker one image, exclusive `.drawio`, `.png`, and audit paths, and a private asset/crop directory. Each worker handles its assigned image directly without delegating. Reuse a free slot for the next image instead of trying to start every worker at once.
 - When sub-agent tooling is unavailable, disabled, capacity-limited, or unnecessary for a small batch, process entries serially in manifest order. Preserve the same inventory, reconstruction, export, check, and visual-audit requirements.
 - Tell the user about scheduling limitations only when they materially affect timing or delivery. Do not block a valid batch solely because parallel execution is unavailable.
 - The coordinating agent may inspect thumbnails or file metadata to confirm scope, naming, orientation, and shared style constraints before choosing the schedule.
@@ -60,7 +54,7 @@ Before opening images for detailed visual analysis, decide whether the request i
    ```
 
 3. Review the manifest before editing. Process only entries in the manifest unless the user expands scope.
-4. For each image, define the expected `<stem>.drawio`, `<stem>.png`, and lightweight `<stem>.audit.md` outputs in the target output directory.
+4. Use each manifest entry's `drawio`, `preview` and `audit` paths. For an older manifest without `audit`, use the assigned Draw.io stem plus `.audit.md` and check for conflicts first.
 5. Choose a bounded parallel schedule or a serial schedule:
    - Assign exclusive output files for each active entry.
    - Tell workers they are not alone in the codebase and must not revert or edit other workers' outputs.
@@ -83,7 +77,7 @@ Default batch outputs:
 - `<image-stem>.png`
 - `<image-stem>.audit.md`
 
-Do not overwrite existing outputs unless the user explicitly asks. If an output exists, either skip it or create a clearly named revision such as `<stem>-v2.drawio`.
+The manifest assigns distinct output paths to each source image, adding a revision suffix such as `-v2` when paths conflict. Use `--overwrite` only when the user authorizes reuse of existing outputs. Source images and paths assigned to another batch entry stay reserved even with `--overwrite`.
 
 ## Mandatory Reference Inventory
 
@@ -348,7 +342,7 @@ python "$SKILL_DIR/scripts/batch_manifest.py" path/to/images --output-dir path/t
 python "$SKILL_DIR/scripts/batch_verify.py" path/to/output/drawio_batch_manifest.json
 ```
 
-The checker catches XML validity and common containment failures; it is not a substitute for visual inspection. After export, inspect the rendered PNG against the reference before final response.
+The checker accepts uncompressed Draw.io XML as a standalone `mxGraphModel` or an `mxfile` with one or more diagram pages. It applies layout rules to each page independently. Save compressed files as uncompressed XML before checking. Use `batch_verify.py --no-export` for the same XML and layout checks without the Desktop CLI. Export replaces an existing preview only after the CLI succeeds and writes a fresh PNG. Inspect the rendered PNG against the reference before final response.
 
 ## Final Response
 

@@ -1,0 +1,5 @@
+{
+  "FIFO": "AAAAAABBC",
+  "SJF": "CBBAAAAAA",
+  "RR": "ABCABAAAA"
+}

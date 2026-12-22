@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 /**
- * Render LaTeX math formulas to high-DPI transparent 8-bit PNGs for PPTX embedding.
- * 100% compatible with WPS Office, Microsoft PowerPoint, and Apple Keynote
- * (avoids DrawingML <a14:m> OMML which silently renders blank in WPS).
+ * Render LaTeX to SVG paths and a matching transparent PNG fallback for slides.
  *
  * Dependencies (install in project or global NODE_PATH):
  *   npm install mathjax-full @resvg/resvg-js
@@ -22,7 +20,7 @@ function printHelp() {
   console.log(
     [
       'Usage:',
-      '  node render_eq.js --latex "<TeX>" --out <path.png> [--color "#1A1A1A"] [--inline] [--pad 120] [--scale 0.085] [--supersample 2]',
+      '  node render_eq.js --latex "<TeX>" --out <path.png> [--svg <path.svg>] [--color "#1A1A1A"] [--inline] [--pad 120] [--scale 0.085] [--supersample 2]',
       '  node render_eq.js --batch <jobs.json>',
     ].join('\n')
   );
@@ -48,6 +46,8 @@ function parseArgs(argv) {
       args.latex = argv[++i] || '';
     } else if (k === '--out') {
       args.out = argv[++i] || '';
+    } else if (k === '--svg') {
+      args.svg = argv[++i] || '';
     } else if (k === '--batch') {
       args.batch = argv[++i] || '';
     } else if (k === '--color') {
@@ -92,6 +92,9 @@ function loadRenderer() {
       let svg = adaptor
         .innerHTML(html.convert(latex, { display }))
         .replace(/currentColor/g, colorHex);
+      if (svg.includes('data-mjx-error') || svg.includes('data-mml-node="merror"')) {
+        throw new Error('Invalid TeX expression: ' + latex);
+      }
       const vbMatch = svg.match(/viewBox="([^"]+)"/);
       if (!vbMatch) {
         throw new Error('MathJax SVG output missing viewBox attribute.');
@@ -112,7 +115,7 @@ function loadRenderer() {
         .asPng();
       const outW = pngBuf.readUInt32BE(16);
       const outH = pngBuf.readUInt32BE(20);
-      return { pngBuf, width: outW, height: outH };
+      return { svg, pngBuf, width: outW, height: outH };
     };
   } catch (err) {
     console.log(
@@ -145,6 +148,7 @@ function main() {
         {
           latex: args.latex,
           out: args.out,
+          svg: args.svg,
           color: args.color,
           display: args.display,
           pad: args.pad,
@@ -157,16 +161,23 @@ function main() {
   for (const job of jobs) {
     const outPath = path.resolve(job.out);
     fs.mkdirSync(path.dirname(outPath), { recursive: true });
-    const { pngBuf, width, height } = renderEqPng(job.latex, {
+    const { svg, pngBuf, width, height } = renderEqPng(job.latex, {
       color: job.color || args.color,
       display: job.display !== undefined ? job.display : args.display,
       pad: job.pad !== undefined ? job.pad : args.pad,
       scale: job.scale !== undefined ? job.scale : args.scale,
       supersample: job.supersample !== undefined ? job.supersample : args.supersample,
     });
+    if (job.svg) {
+      const svgPath = path.resolve(job.svg);
+      if (outPath === svgPath) throw new Error('SVG and PNG need distinct output paths.');
+      fs.mkdirSync(path.dirname(svgPath), { recursive: true });
+      fs.writeFileSync(svgPath, svg);
+    }
     fs.writeFileSync(outPath, pngBuf);
     results.push({
       out: outPath,
+      svg: job.svg && path.resolve(job.svg),
       width,
       height,
       aspect_ratio: Number((width / height).toFixed(4)),

@@ -1,0 +1,4 @@
+interface:
+  display_name: "开发主管"
+  short_description: "为调研、设计、实现、审查和试用分派专员，跟进进度并按证据签收"
+  default_prompt: "请用 $dev-delegate 组织专员完成这次开发，只并行处理独立任务，交付前安排独立试用。"

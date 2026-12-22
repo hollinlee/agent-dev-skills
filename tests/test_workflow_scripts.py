@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import stat
@@ -11,8 +10,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DISPATCH_SCRIPT = REPO_ROOT / "skills" / "dev-delegate" / "scripts" / "codex_dispatch.py"
@@ -23,6 +22,8 @@ GOVERN_SCRIPT = REPO_ROOT / "skills" / "dev-govern" / "scripts" / "govern.py"
 
 def run_py(script: Path, *args: str, cwd: Path, env: dict | None = None) -> subprocess.CompletedProcess:
     merged_env = os.environ.copy()
+    # Never pick up developer-specific routes or profiles from the real home directory.
+    merged_env.update(HOME=str(cwd.parent), CODEX_HOME=str(cwd.parent / ".codex"))
     if env:
         merged_env.update(env)
     return subprocess.run(
@@ -86,9 +87,9 @@ out_path = None
 if "-o" in args:
     out_path = Path(args[args.index("-o") + 1])
 
-is_resume = len(args) >= 2 and args[0] == "exec" and args[1] == "resume"
+is_resume = "resume" in args
 if is_resume:
-    thread_id = args[2]
+    thread_id = args[args.index("resume") + 1]
 else:
     profile = args[args.index("--profile") + 1] if "--profile" in args else "default"
     thread_id = f"thread-{profile}-{seq}"
@@ -98,6 +99,7 @@ print(json.dumps({"type": "thread.started", "thread_id": thread_id}))
 print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": reply}}))
 if out_path:
     out_path.write_text(reply + "\\n")
+sys.exit(int(os.environ.get("MOCK_EXIT", 0)))
 """
         codex_path.write_text(script_code, encoding="utf-8")
         codex_path.chmod(codex_path.stat().st_mode | stat.S_IEXEC)
@@ -372,6 +374,196 @@ if out_path:
         self.assertTrue(good_report["ok"])
         self.assertEqual(good_report["violation_count"], 0)
 
+    def _write_plan(self, task_id, **overrides):
+        task = self.proj / ".dev" / "tasks" / task_id
+        task.mkdir(parents=True, exist_ok=True)
+        fields = {
+            "contract_version": 2,
+            "task_id": task_id,
+            "status": "ready",
+            "allowed_files": ["src/api/*", "src/components/*", "tests/*"],
+            "acceptance": ["Replay the empty request and expect an empty result."],
+            "must_reuse": [],
+            "cleanup_targets": [],
+            "fast_checks": [],
+        }
+        fields.update(overrides)
+        (task / "plan.md").write_text("---\n" + json.dumps(fields) + "\n---\n", encoding="utf-8")
+
+    def _mock_env(self):
+        return {
+            "CODEX_BIN": str(self._create_mock_codex()),
+            "CODEX_HOME": str(Path(self.tmp.name) / "empty-home"),
+            "HOME": self.tmp.name,
+            "MOCK_CODEX_LOG": str(Path(self.tmp.name) / "calls.json"),
+            "MOCK_CODEX_REPLY": "Done.\nSTATUS: COMPLETED",
+        }
+
+    def test_local_preflight_then_review_without_codex(self):
+        env = {"CODEX_BIN": "no-such-program"}
+        init = run_py(INIT_TASK_SCRIPT, "--task-id", "local", "--title", 'Check "orders"', cwd=self.proj, env=env)
+        self.assertEqual(init.returncode, 0, init.stderr)
+
+        def gate(*args):
+            result = run_py(VERIFY_GATE_SCRIPT, "--task-id", "local", *args, cwd=self.proj, env=env)
+            return json.loads(result.stdout)
+
+        draft = gate("--preflight")
+        self.assertFalse(draft["ok"])
+        (self.proj / "old.py").write_text("legacy = 1")
+        self._write_plan(
+            "local",
+            allowed_files=["订单.py"],
+            cleanup_targets=["file:old.py"],
+            fast_checks=["touch SHOULD_NOT_RUN"],
+        )
+        self.assertTrue(gate("--preflight")["ok"])
+        self.assertFalse((self.proj / "SHOULD_NOT_RUN").exists())
+        self.assertFalse(gate()["ok"])
+        (self.proj / "old.py").unlink()
+        (self.proj / "订单.py").write_text("orders = []")
+        final = gate()
+        self.assertTrue(final["ok"], final)
+        self.assertEqual(final["changed_files"], ["订单.py"])
+        self.assertFalse((self.proj / "SHOULD_NOT_RUN").exists())
+
+    def test_invalid_contract_never_launches_implementation(self):
+        env = self._mock_env()
+        for bad in (
+            None,
+            {"allowed_files": "../escape"},
+            {"allowed_files": ["../escape"]},
+            {"status": "draft"},
+            {"acceptance": []},
+            {"allowed_files": ["new.md"]},
+            {"cleanup_targets": ["file:../important"]},
+            {"must_reuse": ["missing.py#f"]},
+        ):
+            with self.subTest(plan=bad):
+                if bad is not None:
+                    self._write_plan("invalid", **bad)
+                res = run_py(
+                    DISPATCH_SCRIPT,
+                    "run",
+                    "--role",
+                    "implement",
+                    "--task-id",
+                    "invalid",
+                    "--prompt",
+                    "apply",
+                    cwd=self.proj,
+                    env=env,
+                )
+                self.assertEqual(res.returncode, 2, res.stdout)
+                self.assertFalse(Path(env["MOCK_CODEX_LOG"]).exists())
+
+    def test_optional_cli_needs_no_profiles_and_enforces_role_results(self):
+        run_py(GOVERN_SCRIPT, "init", cwd=self.proj)
+        env = self._mock_env()
+        report = run_py(DISPATCH_SCRIPT, "doctor", cwd=self.proj, env=env)
+        self.assertTrue(json.loads(report.stdout)["ok"], report.stdout)
+        for reply, exit_code in [
+            ("VERDICT: PASS", 0),
+            ("VERDICT: PASS\nmore", 0),
+            ("", 0),
+            ("STATUS: COMPLETED", 0),
+            ("VERDICT: PASS", 1),
+        ]:
+            with self.subTest(reply=reply, exit_code=exit_code):
+                result = run_py(
+                    DISPATCH_SCRIPT,
+                    "run",
+                    "--role",
+                    "review",
+                    "--task-id",
+                    "r",
+                    "--prompt",
+                    "check",
+                    cwd=self.proj,
+                    env={**env, "MOCK_CODEX_REPLY": reply, "MOCK_EXIT": str(exit_code)},
+                )
+                passed = reply == "VERDICT: PASS" and exit_code == 0
+                payload = json.loads(result.stdout)
+                self.assertEqual(result.returncode == 0, passed, payload)
+                self.assertEqual(payload["ok"], passed)
+                self.assertEqual(payload["verdict"], "PASS" if passed else None)
+                state = json.loads((self.proj / ".dev/tasks/r/state.json").read_text())
+                self.assertEqual(state["last_review_verdict"], payload["verdict"])
+        for record in json.loads(Path(env["MOCK_CODEX_LOG"]).read_text()):
+            self.assertNotIn("--profile", record["args"])
+            self.assertNotIn("--model", record["args"])
+            self.assertIn("read-only", record["args"])
+            self.assertNotIn("resume", record["args"])
+
+    def test_quick_requires_a_bound_and_local_gate_rechecks_diff(self):
+        env = self._mock_env()
+        for args in ([], ["--allowed-files", "../outside"], ["--resume"], ["--allowed-files", "*"]):
+            result = run_py(
+                DISPATCH_SCRIPT, "run", "--role", "quick", "--prompt", "change", *args, cwd=self.proj, env=env
+            )
+            self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertFalse(Path(env["MOCK_CODEX_LOG"]).exists())
+        (self.proj / "a.py").write_text("x = 1")
+        git(self.proj, "add", "a.py")
+        local = run_py(VERIFY_GATE_SCRIPT, "--allowed-files", "a.py", cwd=self.proj)
+        self.assertEqual(local.returncode, 0, local.stdout)
+        (self.proj / "b.py").write_text("y = 2")
+        breach = run_py(VERIFY_GATE_SCRIPT, "--allowed-files", "a.py", cwd=self.proj)
+        self.assertEqual(breach.returncode, 1)
+        self.assertEqual(json.loads(breach.stdout)["violations"][0]["file"], "b.py")
+
+    def test_shards_require_a_plan_subset_before_launch(self):
+        self._write_plan("bounded", allowed_files=["src/api/*"])
+        env = self._mock_env()
+        for extra in ([], ["--shard-files", "src/private.py"], ["--shard-files", "src/*"]):
+            res = run_py(
+                DISPATCH_SCRIPT,
+                "run",
+                "--role",
+                "implement",
+                "--task-id",
+                "bounded",
+                "--shard",
+                "api",
+                "--prompt",
+                "run",
+                *extra,
+                cwd=self.proj,
+                env=env,
+            )
+            self.assertEqual(res.returncode, 2, res.stdout)
+        self.assertFalse(Path(env["MOCK_CODEX_LOG"]).exists())
+
+    def test_preflight_and_review_on_real_template_with_no_optional_yaml(self):
+        run_py(INIT_TASK_SCRIPT, "--task-id", "test", "--title", 'Export "orders"', cwd=self.proj)
+        plan = self.proj / ".dev/tasks/test/plan.md"
+        raw = (
+            plan.read_text()
+            .replace("status: draft", "status: ready")
+            .replace("allowed_files: []", 'allowed_files: ["src.py"]')
+            .replace("acceptance: []", 'acceptance: ["No missing rows"]')
+        )
+        plan.write_text(raw)
+        staged = self.proj / "src.py"
+        staged.write_text('api = "http://127.0.0.1:8080"')
+        git(self.proj, "add", "src.py")
+
+        def gate(*args):
+            result = subprocess.run(
+                [sys.executable, "-S", str(VERIFY_GATE_SCRIPT), "--task-id", "test", *args],
+                capture_output=True,
+                cwd=self.proj,
+                text=True,
+                check=False,
+            )
+            return json.loads(result.stdout)
+
+        self.assertEqual(gate("--preflight")["acceptance"], ["No missing rows"])
+        self.assertEqual(gate()["violations"][0]["type"], "HARDCODE_VIOLATION")
+        staged.write_text("from config import api")
+        git(self.proj, "add", "src.py")
+        self.assertTrue(gate()["ok"])
+
     def test_codex_dispatch_sandboxing_session_isolation_and_circuit_breaker(self) -> None:
         run_py(GOVERN_SCRIPT, "init", cwd=self.proj)
         mock_codex = self._create_mock_codex()
@@ -387,6 +579,12 @@ if out_path:
             "MOCK_CODEX_LOG": str(call_log),
         }
 
+        # An existing project's mappings must still take precedence over CLI defaults.
+        (self.proj / ".agents/delegate.yaml").write_text(
+            "agents:\n  astra:\n    profile: astra\n  sol:\n    profile: sol\n"
+            "roles:\n  critique:\n    agent: astra\n  review:\n    agent: astra\n  implement:\n    agent: sol\n"
+        )
+        self._write_plan("t1")
         # 1. Doctor should pass cleanly and detect standalone *.config.toml profiles
         doc = run_py(DISPATCH_SCRIPT, "doctor", cwd=self.proj, env=base_env)
         self.assertEqual(doc.returncode, 0, doc.stdout)
@@ -469,7 +667,10 @@ if out_path:
         )
         self.assertEqual(imp2.returncode, 0)
         records = json.loads(call_log.read_text(encoding="utf-8"))
-        self.assertEqual(records[-1]["args"][:3], ["exec", "resume", "thread-sol-2"])
+        resume_args = records[-1]["args"]
+        self.assertIn("sol", resume_args[:resume_args.index("resume")])
+        self.assertIn("workspace-write", resume_args[:resume_args.index("resume")])
+        self.assertEqual(resume_args[resume_args.index("resume") + 1], "thread-sol-2")
         self.assertEqual(json.loads(imp2.stdout)["rework_count"], 1)
 
         # 6. Review Round 2 (`CHANGES_REQUESTED`) -> Rework #2 -> Review Round 3 (`CHANGES_REQUESTED`) => CIRCUIT BREAKER!
@@ -516,6 +717,14 @@ if out_path:
         rev3_json = json.loads(rev3.stdout)
         self.assertTrue(rev3_json["escalate_to_human"])
 
+        # A later failed review must not clear the pending changes or reset the budget.
+        invalid = run_py(
+            DISPATCH_SCRIPT, "run", "--task-id", "t1", "--role", "review", "--prompt", "Check again",
+            cwd=self.proj, env={**base_env, "MOCK_CODEX_REPLY": "No conclusion."},
+        )
+        self.assertNotEqual(invalid.returncode, 0)
+        before_rework = call_log.read_bytes()
+
         # Attempting a 3rd rework without --human-override is hard-blocked before calling codex!
         blocked_rework = run_py(
             DISPATCH_SCRIPT,
@@ -531,6 +740,7 @@ if out_path:
             env=base_env,
         )
         self.assertEqual(blocked_rework.returncode, 3)
+        self.assertEqual(call_log.read_bytes(), before_rework)
         self.assertTrue(json.loads(blocked_rework.stdout)["escalate_to_human"])
 
     def test_parallel_shards_concurrent_execution_and_thread_isolation(self) -> None:
@@ -549,6 +759,7 @@ if out_path:
             "MOCK_CODEX_REPLY": "Shard done.\nSTATUS: COMPLETED",
         }
 
+        self._write_plan("par-task")
         shard_specs = [
             ("api", "src/api/*"),
             ("ui", "src/components/*"),
@@ -731,7 +942,8 @@ if out_path:
         q2_json = json.loads(q2.stdout)
         self.assertTrue(q2_json["escalate_to_human"])
         records = json.loads(call_log.read_text(encoding="utf-8"))
-        self.assertEqual(records[-1]["args"][:3], ["exec", "resume", q1_thread])
+        self.assertEqual(records[-1]["args"][records[-1]["args"].index("resume") + 1], q1_thread)
+        self.assertIn("`src/a.ts`", records[-1]["stdin"])
 
         # 4. `implement` still strictly requires --task-id
         imp_missing = run_py(

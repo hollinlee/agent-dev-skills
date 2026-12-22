@@ -1,14 +1,8 @@
 ---
 name: benchmark-paper-template
 description: >-
-  Benchmark 与 Evaluation 类论文五支柱结构规划（基准构建流程、评测框架、实验发现与投稿前自查）：
-  Structures Benchmark and Evaluation papers using the five-pillar framework
-  (Research Gap, Construction Pipeline, Evaluation Framework, Empirical Findings,
-  optional Companion Method). Returns a completeness audit, a six-part Introduction
-  logic chain, a Section 2-7 skeleton, and a pre-submission checklist. Use when
-  writing a benchmark paper, structuring a benchmark paper, checking whether a
-  benchmark idea is substantive, drafting a benchmark Introduction, or planning
-  the data-construction pipeline or experiments.
+  规划基准与评测论文的研究缺口、数据构建、评测协议和实验结构。
+  Structure a benchmark or evaluation paper, audit its dataset construction pipeline and plan reproducible experiments.
 license: CC-BY-NC-SA-4.0
 ---
 
@@ -36,14 +30,14 @@ A Benchmark paper does not win by proposing a new algorithm. It wins by defining
 | Experiments purpose | Prove "my method beats baselines" | Reveal "where model capability boundaries sit" |
 | Canonical Figure 1 | Method framework diagram | Running example + pipeline diagram |
 
-For technical and position papers, use the `tech-paper-template` skill. For the Introduction outline in isolation, use `intro-drafter`.
+For technical and position papers, use the `tech-paper-template` skill. For a benchmark Introduction outline alone, deliver the six-part logic chain below and stop there.
 
 ## The five pillars
 
-1. **Research Gap**. What dimension of evaluation does existing work miss? Ground the gap in a concrete failure case and cite at least three prior benchmarks whose limitations you are addressing (no more than three). Exemplars: StatQA highlights missing statistical-method appropriateness; nvBench 2.0 highlights query-ambiguity blindness; VisJudge-Bench highlights the fidelity-expressiveness-aesthetics trinity in visualization evaluation.
+1. **Research Gap**. What dimension of evaluation does existing work miss? Ground the gap in a concrete failure case and cite up to three relevant prior benchmarks whose limitations you can substantiate. Exemplars: StatQA highlights missing statistical-method appropriateness; nvBench 2.0 highlights query-ambiguity blindness; VisJudge-Bench highlights the fidelity-expressiveness-aesthetics trinity in visualization evaluation.
 2. **Construction Pipeline**. How do you build high-quality, scalable, reproducible data? Three common paradigms: Reverse Synthesis (seed knowledge then instantiate), Controlled Injection (seed queries then inject targeted ambiguity or error), Adaptive Generation with Expert Validation. Specify source selection, generation, annotation, quality control, split strategy, and statistical profile. Deep dive: `references/construction-pipeline.md`.
 3. **Evaluation Framework**. Beyond a single overall score: difficulty tiers, error taxonomy, per-dimension rubrics. Explain why this taxonomy diagnoses what the gap pointed at. Deep dive: `references/benchmark-design.md`.
-4. **Empirical Findings**. Multi-angle comparisons (Human vs LLM, architecture families, error distributions) condensed into bolded *Finding X:* sentences that read like lemmas. Each Finding must be actionable for future research. Deep dive: `references/experiments.md`.
+4. **Empirical Findings**. Multi-angle comparisons (Human vs LLM, architecture families, error distributions) condensed into bolded *Finding X:* sentences that read like lemmas. Each Finding must be actionable for future research. When results are pending, carry the open evaluation questions through the outline, experiments, and conclusion. Reserve finding statements for observed results. Deep dive: `references/experiments.md`.
 5. **Companion Method (optional)**. A specialized model tuned for this benchmark signals that the community can act on the findings. Examples: Step-Text2Vis, VisJudge. Not mandatory, but strongly recommended for benchmarks targeting mature tasks.
 
 ## Introduction six-part flowchart
@@ -80,7 +74,7 @@ You are a senior researcher who has published multiple Benchmark papers at top v
 # Task
 I will give you the core information about a Benchmark or Evaluation paper. Audit it against the five-pillar framework, then produce a complete logic skeleton for the paper.
 
-# Five pillars (all must be addressed)
+# Audit the four core pillars and record whether the optional companion method applies
 1. Research Gap: which dimension of evaluation does existing work miss?
 2. Construction Pipeline: how is the data built at scale without losing quality?
 3. Evaluation Framework: what is the fine-grained taxonomy?
@@ -94,7 +88,7 @@ I will give you the core information about a Benchmark or Evaluation paper. Audi
 - Construction approach: [how the data is built]
 - Evaluation framework: [metrics and taxonomy]
 - Data scale: [number of tasks, domains, difficulty tiers]
-- Key findings or insights: [one to three]
+- Key findings or insights: [reported findings, or questions still to be tested]
 
 # Output
 
@@ -113,11 +107,11 @@ I will give you the core information about a Benchmark or Evaluation paper. Audi
 | Part | Your content |
 |---|---|
 | 1. Background + Running Example | ... |
-| 2. Existing-benchmark limitations (up to 3) | Limitation 1: ... | Limitation 2: ... | Limitation 3: ... |
-| 3. Research Questions | RQ1: ... | RQ2: ... | RQ3 (optional): ... |
+| 2. Existing-benchmark limitations (up to 3) | List the supported limitations, up to three. |
+| 3. Research Questions | RQ1: ...; RQ2: ...; optional RQ3: ... |
 | 4. Design Considerations | ... |
 | 5. Our Proposal | ... |
-| 6. Contributions | 1. ... | 2. ... | 3. ... | 4. ... |
+| 6. Contributions | List supported contributions and their corresponding sections. |
 
 ## Step 3: Section outline for §2 to §7
 

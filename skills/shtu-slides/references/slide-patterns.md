@@ -1,200 +1,223 @@
-# SHTU-Beamer 常用学术版式配方（`slide-patterns.md`）
+# SHTU Beamer 学术报告版式
 
-以下片段均与 `shanghaitech.sty` 扁平配色和 `16:9` / `4:3` 比例完全兼容。
-**核心排版原则**：单页最多 **1 个**高亮 `block`；架构/原理/时序页一律采用「**左图（优先原生 TikZ）+ 右侧 3–4 条极简短句**」，禁止左右堆砌两个大灰框纯文字。
+以下片段用流水线推理故障恢复作为教学例子。示意图、公式和对照表各回答一个问题，可按手头的材料选择。先确定读者要看懂的对象、比较或证据，再决定标题和版面。
 
----
+## 问题页：先交代故障发生在哪里
 
-## 1. 架构 / 原理页：左侧原生 TikZ 矢量示意图 + 右侧 3 条短句（强烈推荐）
-
-> 导言区按需引入 `\usepackage{tikz}` 与 `\usetikzlibrary{arrows.meta,positioning,shapes.geometric}`。
-> **防文字穿框/遮挡铁律**：所有文字直接放进带 `fill` / `draw` + `inner xsep=8pt, inner ysep=5pt` 的 `\node` 让边框**自动贴合文字**，不要手画固定小框去套字；外层用 `\resizebox{\linewidth}{!}{...}` 统一等比适配栏宽，箭头标签控制在 2–6 字并加 `fill=white`。
+用一张图交代故障节点、仍可访问的状态和接管节点。正文只补图上看不出的条件。导言区按需加入 `\usepackage{tikz}` 和 `\usetikzlibrary{arrows.meta,positioning}`。
 
 ```latex
-\begin{frame}{核心流水线设计 — 三阶段重叠隐藏通信延迟}
-  \begin{columns}[T,onlytextwidth]
-    \begin{column}{0.56\textwidth}
-      \centering
-      \resizebox{\linewidth}{!}{%
-      \begin{tikzpicture}[
-        node distance=0.65cm,
-        stage/.style={rectangle, rounded corners=3pt, draw=shanghaitech, fill=slightgray,
-                      inner xsep=10pt, inner ysep=6pt, font=\small\bfseries, align=center},
-        accent/.style={stage, fill=shanghaitech!12, line width=0.9pt},
-        arr/.style={-{Stealth[length=2.2mm]}, thick, color=shanghaitech}
-      ]
-        \node[stage] (s1) {1. 分片调度与负载均衡};
-        \node[accent, below=of s1] (s2) {2. 异步通信与计算重叠};
-        \node[stage, below=of s2] (s3) {3. 无掩码结果合并（LSE）};
-        \draw[arr] (s1) -- node[right=2pt, font=\scriptsize, color=sdarkgray] {均衡分块} (s2);
-        \draw[arr] (s2) -- node[right=2pt, font=\scriptsize, color=sdarkgray] {零额外开销} (s3);
-      \end{tikzpicture}}
-      \vspace{0.4em}
-      {\scriptsize\color{sdarkgray} 图 1：端到端异步重叠执行流程示意图}
-    \end{column}
-    \begin{column}{0.40\textwidth}
-      \vspace{0.3em}
-      \begin{itemize}
-        \item \textbf{均衡切分}：按计算量配对分块，消除长尾空闲
-        \item \textbf{隐藏通信}：通信流与计算流异步重叠执行
-        \item \textbf{零额外开销}：合并阶段无需构造显式掩码
-      \end{itemize}
-    \end{column}
-  \end{columns}
-\end{frame}
-```
-
----
-
-## 2. 外部高清图表：左图右文（注意图片高度上限防溢出）
-
-> 若由 SVG 转 PNG，务必在 `<svg>` 根节点写死像素 `width` 与 `height`（严禁 `width="100%"`），转换后必须视觉确认 PNG 非空白。
-
-```latex
-\begin{frame}{系统整体架构与端到端数据流}
-  \begin{columns}[T,onlytextwidth]
-    \begin{column}{0.56\textwidth}
-      \centering
-      \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{img/architecture.pdf}
-      \vspace{0.3em}
-      {\scriptsize\color{sdarkgray} 图 2：系统端到端处理流水线示意图}
-    \end{column}
-    \begin{column}{0.40\textwidth}
-      \begin{itemize}
-        \item \textbf{前端解析层}：统一接入多源异构输入
-        \item \textbf{核心调度层}：基于优先级队列实现毫秒级分发
-        \item \textbf{安全沙箱层}：OS 级隔离保障只读/可写边界
-      \end{itemize}
-    \end{column}
-  \end{columns}
-\end{frame}
-```
-
----
-
-## 3. 核心公式 / 定理页（单 `block` + 干净白底要点）
-
-> 单页仅保留 1 个高亮 `block` 突出公式，下方说明直接写在干净白底上，避免叠加第二个灰框。
-
-```latex
-\begin{frame}{核心优化目标}
-  \begin{block}{联合损失函数（Joint Objective）}
-    在给定数据集 $\mathcal{D} = \{(x_i, y_i)\}_{i=1}^{N}$ 上最小化经验风险与正则项：
-    \begin{equation}
-      \min_{\theta} \; \frac{1}{N}\sum_{i=1}^{N} \ell\bigl(f_\theta(x_i), y_i\bigr) + \lambda \|\theta\|_2^2
-    \end{equation}
-  \end{block}
-  \vspace{0.6em}
-  \begin{itemize}
-    \item \textbf{核心瓶颈}：长尾分布下标准交叉熵会显著拉低尾部类别召回率
-    \item \textbf{改进方向}：引入自适应重加权项平衡头尾梯度幅值
-  \end{itemize}
-\end{frame}
-```
-
----
-
-## 4. 学术三线表（`booktabs`）
-
-> 严禁画竖线；最优指标用 `\textcolor{shanghaitech}{\textbf{...}}` 突出。
-
-```latex
-\begin{frame}{主实验结果对比（Benchmark 评测）}
+\begin{frame}{故障段的 KV 缓存重建}
   \centering
-  \renewcommand{\arraystretch}{1.2}
-  \begin{tabular}{lccc}
+  \begin{tikzpicture}[
+    node distance=7mm,
+    stage/.style={draw, inner sep=5pt, align=center},
+    >={Stealth}
+  ]
+    \node[stage] (upstream) {上游段\\保留边界激活};
+    \node[stage, right=of upstream, draw=shanghaitech] (failed)
+      {故障段\\KV 缓存不可读};
+    \node[stage, below=12mm of failed] (spare) {备节点};
+    \draw[->] (upstream) -- (failed);
+    \draw[->, shanghaitech] (upstream.south) -- (spare.west);
+  \end{tikzpicture}
+
+  \medskip
+  故障突然发生，无法从失效设备读回缓存。备节点接收上游保存的边界激活。
+\end{frame}
+```
+
+## 方法页：把关键状态与操作对应起来
+
+若已有拓扑图或时序图，可用双栏并排呈现图和操作说明。图中文字较多时可改用全宽，把操作说明缩成图下一句话。下例的 PDF 需替换为报告用图。
+
+```latex
+\begin{frame}{边界激活与局部重算}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.59\textwidth}
+      \centering
+      \includegraphics[width=\linewidth,height=0.66\textheight,keepaspectratio]{img/replay-pipeline.pdf}
+    \end{column}
+    \begin{column}{0.37\textwidth}
+      \begin{enumerate}
+        \item 上游保存进入本段的历史激活。
+        \item 故障后，备节点用这些激活逐层重放并写入 KV 缓存。
+        \item 缓存重建完成后，请求从中断处继续解码。
+      \end{enumerate}
+    \end{column}
+  \end{columns}
+\end{frame}
+```
+
+## 公式页：给出图表采用的指标定义
+
+用简单公式明确计时起止点。若实验另设权重装载或缓存重建计时，图例和表头也采用相同定义。
+
+```latex
+\begin{frame}{恢复时延的计时边界}
+  \[
+    T_{\mathrm{recover}} = t_{\mathrm{resume}} - t_{\mathrm{detect}}
+  \]
+  \begin{description}
+    \item[$t_{\mathrm{detect}}$] 调度器确认工作节点失效的时刻。
+    \item[$t_{\mathrm{resume}}$] 备节点产出恢复后的首个解码 token 的时刻。
+  \end{description}
+\end{frame}
+```
+
+## 实验设置页：交代每组只改变什么
+
+这个教学对照表用于说明首层预置和计算重叠的比较方式。主题已加载 `booktabs`。实际汇报时，在表旁注明相同的模型、请求长度、故障位置和硬件条件。
+
+```latex
+\begin{frame}{首层预置与计算重叠的消融设置}
+  \centering
+  \begin{tabular}{lll}
     \toprule
-    \textbf{方法} & \textbf{Top-1 Acc (\%)} & \textbf{F1-Score} & \textbf{延迟 (ms)} \\
+    设置 & 故障前首层权重 & 重放启动条件 \\
     \midrule
-    Baseline A & 81.4 & 0.79 & 18.2 \\
-    Baseline B & 84.1 & 0.82 & 24.5 \\
-    \midrule
-    \textbf{Ours (SHTU)} & \textcolor{shanghaitech}{\textbf{88.7}} & \textcolor{shanghaitech}{\textbf{0.87}} & \textbf{12.6} \\
+    完整方案 & 已驻留 & 首层权重到位 \\
+    移除首层预置 & 未驻留 & 首层权重到位 \\
+    移除计算重叠 & 已驻留 & 整段权重到位 \\
     \bottomrule
   \end{tabular}
-  \vspace{0.7em}
-  \begin{itemize}
-    \item 相比最强基线精度提升 \textbf{+4.6\%}，同时推理延迟降低 \textbf{48.6\%}。
-  \end{itemize}
 \end{frame}
 ```
 
----
+## 结果页：把总量差异落到图中的一段时间
 
-## 5. 双栏对比页（清爽无框左栏 + 单高亮右栏）
-
-> 用白底标题 + 分割线呈现基线局限，仅右侧本文方案使用 1 个高亮 `block`，视觉主次分明、告别双灰框笨重感。
+报告逐层时序时，注明测量对象、计时零点、横轴单位和重复次数。在图上标出重放开始、末层权重加载完成等解读时需要的事件。两个模型若使用不同坐标范围，应分别读出时间值。下例需替换为真实测量图，并按其记录补全图注。
 
 ```latex
-\begin{frame}{现有方案与本文方法对比}
-  \begin{columns}[T,onlytextwidth]
-    \begin{column}{0.46\textwidth}
-      {\bfseries\color{sdarkgray} 传统方案局限}
-      \vspace{0.3em}
-      {\color{sbargray}\hrule height 1pt}
-      \vspace{0.5em}
-      \begin{itemize}
-        \item 依赖人工规则，泛化能力差
-        \item 串行处理导致高尾延迟
-        \item 显存峰值随序列长度二次增长
-      \end{itemize}
-    \end{column}
-    \begin{column}{0.48\textwidth}
-      \begin{block}{本文方案优势}
-        \begin{itemize}
-          \item 端到端自适应建模，零手工调参
-          \item 并行分片执行，吞吐提升 $3.2\times$
-          \item 峰值显存降低 45\%，支持超长上下文
-        \end{itemize}
-      \end{block}
-    \end{column}
-  \end{columns}
+\begin{frame}{逐层权重加载与重放时序}
+  \centering
+  \includegraphics[width=\linewidth,height=0.67\textheight,keepaspectratio]{img/replay-timeline.pdf}
+
+  % 在此写明模型、计时起点、时间单位、重复次数和汇总方式。
 \end{frame}
 ```
 
----
+## 代码页：只展示正在解释的操作
 
-## 6. 代码展示页（必须加 `[fragile]`）
-
-导言区按需引入 `\usepackage{listings}`：
+导言区加入 `\usepackage{listings}`。含 `lstlisting` 的帧用 `[fragile]`。下面是课堂伪实现，演示每层从输入激活得到 KV 并传递输出。
 
 ```latex
-\usepackage{listings}
-\lstset{
-  basicstyle=\ttfamily\scriptsize,
-  keywordstyle=\color{shanghaitech}\bfseries,
-  commentstyle=\color{sdarkgray}\itshape,
-  backgroundcolor=\color{slightgray},
-  frame=single,
-  rulecolor=\color{sbargray},
-  breaklines=true
-}
-```
-
-正文帧必须带 `[fragile]`：
-
-```latex
-\begin{frame}[fragile]{核心实现片段}
-\begin{lstlisting}[language=Python]
-def score_candidate(latency_ms: float, accuracy: float) -> float:
-    """Compute Pareto-weighted utility score."""
-    return accuracy - 0.002 * latency_ms
+\begin{frame}[fragile]{重放时逐层重建 KV}
+\begin{lstlisting}[language=Python,basicstyle=\ttfamily\small]
+hidden = boundary_activations
+for layer in failed_stage:
+    hidden, kv = layer.replay(hidden)
+    cache.store(layer.index, kv)
 \end{lstlisting}
 \end{frame}
 ```
 
----
+## 参考文献页：列出报告中引用的工作
 
-## 7. 参考文献页（精简学术风格）
+按正文引用顺序列出文献。片段中的出处是 KV 缓存管理的论文，具体报告应按正文引用替换条目。
 
 ```latex
-\begin{frame}{主要参考文献}
-  \footnotesize
+\begin{frame}{参考文献}
+  \small
+  \setbeamertemplate{bibliography item}[text]
   \begin{thebibliography}{9}
-    \bibitem{vaswani2017}
-    A. Vaswani et al., ``Attention Is All You Need,'' \emph{NeurIPS}, 2017.
-    \bibitem{he2016}
-    K. He et al., ``Deep Residual Learning for Image Recognition,'' \emph{CVPR}, 2016.
+    \bibitem{kwon2023}
+    W. Kwon et al., Efficient Memory Management for Large Language
+    Model Serving with PagedAttention, \emph{SOSP}, 2023.
+    \href{https://doi.org/10.1145/3600006.3613165}{DOI}
   \end{thebibliography}
+\end{frame}
+```
+
+## 目录页用红方块标章节、橙三角标子题
+
+主题已设置两级列表标记。章节用粗体编号，子题用一行灰字概括。
+
+```latex
+\begin{frame}[t]{目录}
+  \begin{itemize}
+    \item \textbf{1. 系统模型}
+      \begin{itemize}
+        \item {\small\color{sdarkgray} 故障边界 · 备节点状态}
+      \end{itemize}
+    \item \textbf{2. 恢复方法}
+      \begin{itemize}
+        \item {\small\color{sdarkgray} 激活传输 · 逐层重放}
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+```
+
+## 用细框交代条件和结果
+
+把白底浅灰蓝细框放在页首，淡红底红细框放在公式或图下。公式按等号对齐，文字用同一组动词说明各段的计时起止点。
+
+```latex
+\begin{frame}[t]{串行恢复的时延分解}
+  \definecolor{conditionline}{HTML}{CBD5E1}
+  \definecolor{resultline}{HTML}{D8A0A2}
+  \definecolor{resultfill}{HTML}{FDF2F2}
+  \setlength{\fboxrule}{0.4pt}
+  \setlength{\fboxsep}{6pt}
+  \noindent\fcolorbox{conditionline}{white}{%
+    \parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
+      \small 备节点权重已就绪，激活传输与重放串行执行。%
+    }%
+  }
+
+  \[
+    \begin{aligned}
+      T_{\mathrm{transfer}} &= t_{\mathrm{ready}} - t_{\mathrm{detect}}, \\
+      T_{\mathrm{replay}} &= t_{\mathrm{resume}} - t_{\mathrm{ready}}.
+    \end{aligned}
+  \]
+  \begin{itemize}
+    \item 传输段从确认故障开始，到激活就绪结束。
+    \item 重放段从激活就绪开始，到恢复解码结束。
+  \end{itemize}
+
+  \medskip
+  \noindent\fcolorbox{resultline}{resultfill}{%
+    \parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{%
+      \small \(T_{\mathrm{recover}} =
+        T_{\mathrm{transfer}} + T_{\mathrm{replay}}\)。%
+    }%
+  }
+\end{frame}
+```
+
+## 密集书目的分栏与上标引用
+
+先按正常字号单栏排文献。只有密集书目才考虑换用下方双栏片段。为缩短代码，每栏仅示范一个条目。实际报告只有两条时保留单栏。按首次引用顺序先左后右，编号连续，编译两遍更新引用。
+
+```latex
+% 导言区
+\newcommand{\slidecite}[1]{\textsuperscript{\textcolor{shanghaitech}{\cite{#1}}}}
+
+\begin{frame}{注意力与缓存管理}
+  Transformer 以注意力构建模型架构\slidecite{vaswani2017}。
+  PagedAttention 以分页方式管理 KV 缓存\slidecite{kwon2023}。
+\end{frame}
+
+\begin{frame}[t]{参考文献}
+  \footnotesize
+  \setbeamertemplate{bibliography item}[text]
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{thebibliography}{9}
+        \bibitem[1]{vaswani2017}
+        A. Vaswani et al., Attention Is All You Need, 2017.
+        \href{https://arxiv.org/abs/1706.03762}{arXiv:1706.03762}
+      \end{thebibliography}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{thebibliography}{9}
+        \bibitem[2]{kwon2023}
+        W. Kwon et al., Efficient Memory Management for Large Language
+        Model Serving with PagedAttention, SOSP, 2023.
+        \href{https://arxiv.org/abs/2309.06180}{arXiv:2309.06180}
+      \end{thebibliography}
+    \end{column}
+  \end{columns}
 \end{frame}
 ```

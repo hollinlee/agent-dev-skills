@@ -1,5 +1,4 @@
-<!-- Canonical copy. If this file is duplicated into another skill, edit THIS copy
-     (paper-writer/references/) and re-sync; scripts/check_shared_sync.py enforces parity. -->
+<!-- Canonical copy. Keep bundled copies in sync. Checked by tests/test_text_regression.py. -->
 
 # Evidence discipline
 
@@ -142,9 +141,7 @@ it is downgraded or moved to Future Work.
 
 - The user says the results are real and complete: write "we observe",
   "results show".
-- The user says the results are expected, planned, or uncertain: write "the
-  authors report", "preliminary results suggest", and never present them as
-  findings. No bracketed annotations.
+- For planned experiments, describe what will be evaluated. Attribute reported findings to their source. Use "preliminary" only for actual observations identified as preliminary. No bracketed annotations.
 - **Draft mode** (default): structural placeholders are allowed in tables
   (standard table skeletons with `--` in value cells), but factual claims in
   prose follow every rule above.

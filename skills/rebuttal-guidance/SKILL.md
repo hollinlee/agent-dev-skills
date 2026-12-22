@@ -1,13 +1,8 @@
 ---
 name: rebuttal-guidance
 description: >-
-  学术审稿 Rebuttal 策略指导（审稿意见逐条拆解、审稿人心态匹配、回应策略与证据清单，适配 ICLR/NeurIPS/ICML 等 OpenReview 申诉）：
-  Provides actionable peer-review rebuttal guidance (not full rebuttal prose)
-  using conditional persuasion P(Z|X,Y): match reviewer mindset X, recommend
-  strategy Y, optionally ground in manuscript evidence and similar successful
-  historical (review, rebuttal) pairs. Use when the user pastes reviewer
-  comments, asks for rebuttal help, rebuttal guidance, response to reviewers,
-  how to reply to R1.W2, OpenReview rebuttal, or the reviewer ignored the rebuttal.
+  按审稿意见逐条制定回应策略，定位可引用的证据和仍需补做的实验。
+  Plan a peer-review rebuttal or OpenReview response with concern-by-concern strategies and supporting manuscript evidence.
 license: CC-BY-NC-SA-4.0
 ---
 
@@ -80,8 +75,8 @@ specific phrases that triggered the match.
 
 From the matched cluster in [references/mindset-library.md](references/mindset-library.md), read:
 
-- **Historical up-rate**: calibrate how likely a score increase is.
-- **Rule-stat diffs** (success vs. failure %): boost tactics with positive diff.
+- **Historical up-rate**: describe observed outcomes in this historical cluster. These associations cannot predict an individual score or establish a causal benefit.
+- **Rule-stat diffs** (success vs. failure %): consider tactics associated with successful responses when they address the specific concern.
 - **Cohen's d effects**: highlight dimensions with d > 0.8 in success group.
 - **Success / failure patterns**: concrete do's and don'ts from data.
 - **Key strategy**: one-sentence summary for this cluster.

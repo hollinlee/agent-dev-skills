@@ -1,15 +1,8 @@
 #!/usr/bin/env python3
 """Zero-dependency ShanghaiTech University PPTX Slide Master template builder & auditor.
 
-Generates a 100% ECMA-376 / OpenXML-compliant 16:9 `.pptx` deck with a real
-Slide Master (`slideMaster1.xml`), ShanghaiTech Crimson Theme (`theme1.xml`),
-and 10 reusable academic Slide Layouts, plus 11 ready-to-edit starter slides
-featuring:
-  - 3-column vertical swimlane Technical Roadmap (研究框架 ↓ | 研究内容虚线框 | 研究方法)
-  - Scientific Problem slide (left trade-off figure + right analysis with superscripts + bottom problem box)
-  - Related Work summary table with native slide-jump hyperlinks to post-Thank-You Appendix detail slides
-  - Dedicated References slide and native superscript citations (`baseline="30000"`)
-  - Three-Part Research Content layout (Top Approach | Middle Visuals | Bottom Outcome)
+Builds an editable 16:9 deck with ten ShanghaiTech layouts. Use Page and
+Figure for authored decks, init for outlines and example for the sample talk.
 
 Uses Python 3 standard library only (zero third-party dependencies).
 """
@@ -17,15 +10,19 @@ Uses Python 3 standard library only (zero third-party dependencies).
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 import datetime as dt
 import json
+import posixpath
+import re
 import sys
+import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple, Union
+from urllib.parse import unquote
 from xml.sax.saxutils import escape
-
 
 # --- 16:9 Widescreen Canvas (13.333 in x 7.5 in in EMU; 1 in = 914400 EMU) ---
 SLIDE_W = 12192000
@@ -49,10 +46,10 @@ C_GRAY = "404040"        # Secondary text
 C_LIGHT = "F4F4F4"       # Light neutral block surface
 C_WHITE = "FFFFFF"
 C_MUTED_WHITE = "E8B3B4" # Softly dimmed section text on #A60003 bar
-C_TINT = "FAF2F2"        # Subtle warm rose tint for problem/summary bars
-C_BORDER = "D9B2B3"      # Hairline crimson-tinted border
-C_GRAY_BORDER = "C8C8C8" # Hairline neutral border
-C_DASH_BORDER = "999999" # Dashed grouping box border for Technical Roadmap
+C_GRAY_BORDER = "CBD5E1"
+C_ROSE, C_ROSE_BORDER = "FDF2F2", "D8A0A2"
+FIGURES = Path(__file__).resolve().parents[1] / "assets" / "figures"
+DEFAULT_SECTIONS = ("问题", "方法", "实验", "结论")
 
 FONT_LATIN = "Calibri"
 FONT_EA = "Microsoft YaHei"
@@ -65,12 +62,44 @@ LAYOUT_SPECS: List[Tuple[int, str, str]] = [
     (3, "章节过渡页 (Section Divider)", "secHead"),
     (4, "正文单栏 (Single Column)", "obj"),
     (5, "正文双栏 (Two Columns)", "twoObj"),
-    (6, "科学问题与目标 (Scientific Problem)", "twoObj"),
-    (7, "研究现状总览 (Related Work Table)", "obj"),
-    (8, "技术路线 (Technical Roadmap)", "obj"),
-    (9, "研究内容·三段论 (Three-Part Research)", "twoObj"),
+    (6, "主图与条件 (Figure and Notes)", "twoObj"),
+    (7, "对比表 (Comparison Table)", "obj"),
+    (8, "通栏流程图 (Process Diagram)", "obj"),
+    (9, "时序与结果 (Results)", "obj"),
     (10, "致谢页 (Thank You)", "secHead"),
 ]
+
+LAYOUT_AREAS = {
+    4: [("正文", 457200, 1143000, 11277600, 5090000)],
+    5: [("左栏", 457200, 1143000, 5486400, 5090000),
+        ("右栏", 6248400, 1143000, 5486400, 5090000)],
+    6: [("主图", 457200, 1143000, 6858000, 5090000),
+        ("条件", 7620000, 1143000, 4114800, 5090000)],
+    7: [("对比表", 457200, 1143000, 11277600, 4150000),
+        ("表注", 457200, 5640000, 11277600, 560000)],
+    8: [("流程图", 457200, 1143000, 11277600, 5090000)],
+    9: [("实验条件", 457200, 970000, 11277600, 440000),
+        ("时序图", 457200, 1600000, 11277600, 3650000),
+        ("结果", 457200, 5640000, 11277600, 560000)],
+}
+
+
+class Figure(NamedTuple):
+    """An entire plot or equation, fitted to its layout slot without cropping."""
+    png: Path
+    name: str
+    svg: Optional[Path] = None
+
+
+class Page(NamedTuple):
+    """One authored page. Section is zero-based, slots follow LAYOUT_AREAS order."""
+    title: str
+    section: Optional[int]
+    layout: int = 4
+    slots: Tuple[Union[str, Tuple[str, ...], Figure, None], ...] = ()
+    content_xml: str = ""
+    links: Tuple[Tuple[str, str], ...] = ()
+
 
 XML_DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 
@@ -108,6 +137,8 @@ def _rect_shape_xml(
     fill_hex: Optional[str],
     text: str = "",
     *,
+    paragraphs: str = "",
+    left_inset: int = 45720,
     border_hex: Optional[str] = None,
     dashed: bool = False,
     text_hex: str = C_WHITE,
@@ -145,8 +176,8 @@ def _rect_shape_xml(
         f'<a:prstGeom prst="{prst}">{av_lst}</a:prstGeom>'
         f'{fill}{ln}{effect}'
         f'</p:spPr>'
-        f'<p:txBody><a:bodyPr anchor="ctr" lIns="45720" rIns="45720" tIns="18288" bIns="18288"/>'
-        f'<a:lstStyle/>{body_para}</p:txBody>'
+        f'<p:txBody><a:bodyPr anchor="ctr" lIns="{left_inset}" rIns="45720" tIns="18288" bIns="18288"/>'
+        f'<a:lstStyle/>{paragraphs or body_para}</p:txBody>'
         f'</p:sp>'
     )
 
@@ -495,7 +526,7 @@ def _build_slide_layout_xml(layout_num: int, name: str, layout_type: str, sectio
         shapes.append(
             _placeholder_xml(
                 sp_id=3, name="TOC Content", ph_type="body", ph_idx=1,
-                x=685800, y=1234440, cx=10820400, cy=4937760,
+                x=780000, y=1060000, cx=10600000, cy=5050000,
                 prompt_text="单击此处编辑目录章节", text_hex=C_DARK, font_pt=18,
             )
         )
@@ -512,283 +543,24 @@ def _build_slide_layout_xml(layout_num: int, name: str, layout_type: str, sectio
                 align="ctr", anchor="ctr", rounded=True, shadow=True, no_bullet=True,
             )
         )
-    elif layout_num == 4:
-        # Layout 4: Single Column Content (also used for References)
-        shapes.append(_top_section_bar_xml(sections, active_idx=None))
-        shapes.append(
-            _placeholder_xml(
-                sp_id=2, name="Slide Title", ph_type="title", ph_idx=None,
-                x=411480, y=411480, cx=11369040, cy=594360,
-                prompt_text="单击此处编辑单行主标题", text_hex=C_PRIMARY, font_pt=24, bold=True,
-                align="l", anchor="ctr", no_bullet=True,
-            )
-        )
-        shapes.append(
-            _placeholder_xml(
-                sp_id=3, name="Main Content", ph_type="body", ph_idx=1,
-                x=548640, y=1188720, cx=11094720, cy=5029200,
-                prompt_text="单击此处编辑正文要点", text_hex=C_DARK, font_pt=17,
-            )
-        )
-    elif layout_num == 5:
-        # Layout 5: Two Columns (also used for Appendix Related Work detail slides)
-        shapes.append(_top_section_bar_xml(sections, active_idx=None))
-        shapes.append(
-            _placeholder_xml(
-                sp_id=2, name="Slide Title", ph_type="title", ph_idx=None,
-                x=411480, y=411480, cx=11369040, cy=594360,
-                prompt_text="单击此处编辑单行主标题", text_hex=C_PRIMARY, font_pt=24, bold=True,
-                align="l", anchor="ctr", no_bullet=True,
-            )
-        )
-        shapes.append(
-            _placeholder_xml(
-                sp_id=3, name="Left Column", ph_type="body", ph_idx=1,
-                x=548640, y=1188720, cx=5486400, cy=5029200,
-                prompt_text="左栏：插入示意图、论文原图或图表", text_hex=C_DARK, font_pt=15,
-            )
-        )
-        shapes.append(
-            _placeholder_xml(
-                sp_id=4, name="Right Column", ph_type="body", ph_idx=2,
-                x=6309360, y=1188720, cx=5334000, cy=5029200,
-                prompt_text="右栏：核心思路与局限剖析", text_hex=C_DARK, font_pt=16,
-            )
-        )
-    elif layout_num == 6:
-        # Layout 6: Scientific Problem & Objectives (unified with Three-Part Research style:
-        # Left trade-off/mechanism figure + Right sharp analysis with superscripts + Bottom crimson problem box)
-        shapes.append(_top_section_bar_xml(sections, active_idx=None))
-        shapes.append(
-            _placeholder_xml(
-                sp_id=2, name="Slide Title", ph_type="title", ph_idx=None,
-                x=411480, y=411480, cx=11369040, cy=548640,
-                prompt_text="核心科学问题：一句话点明核心矛盾与权衡",
-                text_hex=C_PRIMARY, font_pt=24, bold=True, align="l", anchor="ctr", no_bullet=True,
-            )
-        )
-        shapes.append(
-            _placeholder_xml(
-                sp_id=3, name="Problem Figure Zone", ph_type="body", ph_idx=1,
-                x=457200, y=1143000, cx=5486400, cy=4023360,
-                prompt_text="左区：插入帕累托权衡图、机理冲突图或预实验数据图",
-                fill_hex=C_WHITE, border_hex=C_GRAY_BORDER, text_hex=C_GRAY, font_pt=14,
-            )
-        )
-        shapes.append(
-            _placeholder_xml(
-                sp_id=4, name="Problem Analysis Zone", ph_type="body", ph_idx=2,
-                x=6248400, y=1143000, cx=5486400, cy=4023360,
-                prompt_text="右区：2–3 条核心痛点与科学假说剖析（支持上标引用 [1,2]）",
-                text_hex=C_DARK, font_pt=16,
-            )
-        )
-        shapes.append(
-            _placeholder_xml(
-                sp_id=5, name="Core Scientific Problem Box", ph_type="body", ph_idx=3,
-                x=457200, y=5349240, cx=11277600, cy=960120,
-                prompt_text="【拟解决的核心科学问题】正常黑字 + 少量上科大红高亮核心矛盾（满足国自然五特征）",
-                fill_hex=C_TINT, border_hex=C_PRIMARY, text_hex=C_DARK, font_pt=15, bold=True,
-                align="l", anchor="ctr", no_bullet=True,
-            )
-        )
-    elif layout_num == 7:
-        # Layout 7: Related Work Summary Table (with hyperlink jumps to Appendix detail slides)
-        shapes.append(_top_section_bar_xml(sections, active_idx=None))
-        shapes.append(
-            _placeholder_xml(
-                sp_id=2, name="Slide Title", ph_type="title", ph_idx=None,
-                x=411480, y=411480, cx=11369040, cy=548640,
-                prompt_text="国内外研究现状总览（点击方案名可跳转附录详述）",
-                text_hex=C_PRIMARY, font_pt=24, bold=True, align="l", anchor="ctr", no_bullet=True,
-            )
-        )
-        shapes.append(
-            _placeholder_xml(
-                sp_id=3, name="Related Work Table Area", ph_type="body", ph_idx=1,
-                x=457200, y=1143000, cx=11277600, cy=4206240,
-                prompt_text="在此放置研究现状对比总表（支持超链接跳转至感谢页后的附录详述页）",
-                text_hex=C_DARK, font_pt=15,
-            )
-        )
-        shapes.append(
-            _placeholder_xml(
-                sp_id=4, name="Research Gap Summary", ph_type="body", ph_idx=2,
-                x=457200, y=5532120, cx=11277600, cy=777240,
-                prompt_text="【现有工作共性局限】一句话总结研究空白，自然引出本文方案",
-                fill_hex=C_TINT, border_hex=C_BORDER, text_hex=C_DARK, font_pt=15, bold=True,
-                align="ctr", anchor="ctr", no_bullet=True,
-            )
-        )
-    elif layout_num == 8:
-        # Layout 8: Technical Roadmap — 3-Column Vertical Swimlane Topology (matching 640.jpg!)
-        # Left Column (研究框架 ↓) | Center Column (研究内容 dashed horizontal boxes) | Right Column (研究方法)
-        shapes.append(_top_section_bar_xml(sections, active_idx=None))
-        shapes.append(
-            _placeholder_xml(
-                sp_id=2, name="Slide Title", ph_type="title", ph_idx=None,
-                x=411480, y=384048, cx=11369040, cy=502920,
-                prompt_text="总体技术路线",
-                text_hex=C_PRIMARY, font_pt=23, bold=True, align="l", anchor="ctr", no_bullet=True,
-            )
-        )
-        # 3 Swimlane Column Headers
-        col_x = [411480, 2331720, 9555480]
-        col_w = [1737360, 7040880, 2225040]
-        col_titles = ["研究框架", "研究内容", "研究方法"]
-        for c_idx in range(3):
-            shapes.append(
-                _rect_shape_xml(
-                    sp_id=30 + c_idx,
-                    name=f"Swimlane Header {c_idx + 1}",
-                    x=col_x[c_idx],
-                    y=932688,
-                    cx=col_w[c_idx],
-                    cy=384048,
-                    fill_hex=C_PRIMARY if c_idx == 1 else C_DEEP,
-                    text=col_titles[c_idx],
-                    text_hex=C_WHITE,
-                    font_pt=13,
-                    bold=True,
-                    align="ctr",
-                    prst="roundRect",
-                )
-            )
-        # 4 Vertical Rows aligned strictly across the 3 swimlanes
-        row_labels = ["提出问题", "分析问题", "解决问题", "验证总结"]
-        row_y0 = 1417320
-        row_h = 1097280
-        row_gap = 146304
-        ph_counter = 1
-        sp_counter = 3
-        for r_idx, r_label in enumerate(row_labels):
-            ry = row_y0 + r_idx * (row_h + row_gap)
-            # Left swimlane: framework stage node (chevron/rounded badge) + downward arrow to next row
-            shapes.append(
-                _rect_shape_xml(
-                    sp_id=40 + r_idx,
-                    name=f"Framework Stage {r_idx + 1}",
-                    x=col_x[0],
-                    y=ry + 182880,
-                    cx=col_w[0],
-                    cy=731520,
-                    fill_hex=C_PRIMARY if r_idx in (0, 2) else C_MID,
-                    text=r_label,
-                    text_hex=C_WHITE,
-                    font_pt=13,
-                    bold=True,
-                    align="ctr",
-                    prst="roundRect",
-                )
-            )
-            if r_idx < len(row_labels) - 1:
-                shapes.append(
-                    _rect_shape_xml(
-                        sp_id=50 + r_idx,
-                        name=f"Framework Arrow {r_idx + 1}",
-                        x=col_x[0] + (col_w[0] - 228600) // 2,
-                        y=ry + 932688,
-                        cx=228600,
-                        cy=274320,
-                        fill_hex=C_DEEP,
-                        text="",
-                        prst="downArrow",
-                    )
-                )
-            # Center swimlane: dashed grouping box placeholder for Research Content module
-            shapes.append(
-                _placeholder_xml(
-                    sp_id=sp_counter,
-                    name=f"Roadmap Content Row {r_idx + 1}",
-                    ph_type="body",
-                    ph_idx=ph_counter,
-                    x=col_x[1],
-                    y=ry,
-                    cx=col_w[1],
-                    cy=row_h,
-                    prompt_text=f"研究内容模块 {r_idx + 1}（横向细分要点 / 箭头流向）",
-                    fill_hex=C_WHITE if r_idx % 2 == 0 else C_LIGHT,
-                    border_hex=C_DASH_BORDER,
-                    dashed=True,
-                    text_hex=C_DARK,
-                    font_pt=13,
-                    align="l",
-                    anchor="ctr",
-                    rounded=True,
-                    no_bullet=True,
-                )
-            )
-            sp_counter += 1
-            ph_counter += 1
-            # Right swimlane: corresponding Research Methods card
-            shapes.append(
-                _placeholder_xml(
-                    sp_id=sp_counter,
-                    name=f"Roadmap Method Row {r_idx + 1}",
-                    ph_type="body",
-                    ph_idx=ph_counter,
-                    x=col_x[2],
-                    y=ry,
-                    cx=col_w[2],
-                    cy=row_h,
-                    prompt_text=f"对应研究方法 {r_idx + 1}",
-                    fill_hex=C_TINT,
-                    border_hex=C_BORDER,
-                    text_hex=C_DARK,
-                    font_pt=12,
-                    align="ctr",
-                    anchor="ctr",
-                    rounded=True,
-                    no_bullet=True,
-                )
-            )
-            sp_counter += 1
-            ph_counter += 1
-    elif layout_num == 9:
-        # Layout 9: Three-Part Research Content (Top Approach Theme -> Middle Dual Visuals -> Bottom Outcome Bar)
-        shapes.append(_top_section_bar_xml(sections, active_idx=None))
-        shapes.append(
-            _placeholder_xml(
-                sp_id=2, name="Slide Title", ph_type="title", ph_idx=None,
-                x=411480, y=411480, cx=11369040, cy=548640,
-                prompt_text="研究内容 N：一句话概括本页核心突破",
-                text_hex=C_PRIMARY, font_pt=24, bold=True, align="l", anchor="ctr", no_bullet=True,
-            )
-        )
-        shapes.append(
-            _placeholder_xml(
-                sp_id=3, name="Top Approach Statement", ph_type="body", ph_idx=1,
-                x=457200, y=1024128, cx=11277600, cy=777240,
-                prompt_text="【具体怎么做（主题句）】正常黑字陈述核心思路，少量上科大红加粗高亮关键词",
-                fill_hex=C_WHITE, border_hex=C_GRAY_BORDER, text_hex=C_DARK,
-                font_pt=15, bold=True, align="l", anchor="ctr", no_bullet=True,
-            )
-        )
-        shapes.append(
-            _placeholder_xml(
-                sp_id=4, name="Middle Left Showcase", ph_type="body", ph_idx=2,
-                x=457200, y=1920240, cx=5486400, cy=3520440,
-                prompt_text="中左展示区：插入指标三线表、架构图或算法流程图",
-                text_hex=C_DARK, font_pt=15,
-            )
-        )
-        shapes.append(
-            _placeholder_xml(
-                sp_id=5, name="Middle Right Showcase", ph_type="body", ph_idx=3,
-                x=6248400, y=1920240, cx=5486400, cy=3520440,
-                prompt_text="中右展示区：插入对比图表、实物截图或关键公式",
-                text_hex=C_DARK, font_pt=15,
-            )
-        )
-        shapes.append(
-            _placeholder_xml(
-                sp_id=6, name="Bottom Summary Bar", ph_type="body", ph_idx=4,
-                x=457200, y=5568696, cx=11277600, cy=731520,
-                prompt_text="【预期效果 / 创新性 / 国内外水平】简短拔高总结句，核心指标用上科大红加粗",
-                fill_hex=C_TINT, border_hex=C_BORDER, text_hex=C_DARK,
-                font_pt=15, bold=True, align="ctr", anchor="ctr", no_bullet=True,
-            )
-        )
+    else:
+        # All content layouts align to the same left edge and title baseline.
+        shapes.append(_top_section_bar_xml(sections))
+        shapes.append(_placeholder_xml(
+            2, "Slide Title", "title", None, 411480, 411480, 11369040, 594360,
+            "标题", text_hex=C_PRIMARY, font_pt=24, bold=True, anchor="ctr", no_bullet=True,
+        ))
+        # Empty placeholders are editing targets, never printed instructions.
+        for idx, (label, x, y, w, h) in enumerate(LAYOUT_AREAS[layout_num], 1):
+            style = {}
+            if label == "实验条件":
+                style = dict(fill_hex=C_WHITE, border_hex=C_GRAY_BORDER, anchor="ctr")
+            elif label == "结果":
+                style = dict(fill_hex=C_ROSE, border_hex=C_ROSE_BORDER, anchor="ctr", align="ctr")
+            shapes.append(_placeholder_xml(
+                idx + 2, label, "body", idx, x, y, w, h, label,
+                font_pt=14 if style else 16, no_bullet=layout_num in (7, 8, 9), **style,
+            ))
 
     return XML_DECL + f"""<p:sldLayout xmlns:a="{NS_A}" xmlns:r="{NS_R}" xmlns:p="{NS_P}" type="{layout_type}" preserve="1">
   <p:cSld name="{_x(name)}">
@@ -902,61 +674,255 @@ def _table_cell_xml(
     )
 
 
-def _related_work_table_xml(sp_id: int, appendix_rid: str, refs_rid: str) -> str:
-    """Native PowerPoint booktabs-style 3-line Related Work summary table with subtle text hyperlinks."""
-    col_widths = [2926080, 4023360, 4328160]  # total 11277600 (3 clean columns, no loud action column)
-    grid = "".join(f'<a:gridCol w="{w}"/>' for w in col_widths)
+def _cite(numbers: str, rid: str = "rId3") -> str:
+    return _run_xml(f" [{numbers}]", font_pt=14, color_hex=C_PRIMARY,
+                    superscript=True, hlink_rid=rid)
 
-    headers = ["代表工作", "核心思路", "目标场景局限"]
-    header_cells = "".join(
-        _table_cell_xml(
-            _run_xml(h, font_pt=14, bold=True, color_hex=C_WHITE),
-            fill_hex=C_PRIMARY,
-            top_border=(19050, C_PRIMARY),
-            bottom_border=(12700, C_PRIMARY),
-            align="l",
-        )
-        for h in headers
-    )
 
-    rows_data = [
-        ("代表方案 A (Venue'24)", "[1]", "简述该类方法的核心技术路线与设计思想", "指出其在目标场景下的关键瓶颈或适用前提局限", True),
-        ("代表方案 B (Venue'23)", "[2]", "简述第二类主流基线方法的主要机制", "指出其在开销、精度或扩展性方面的核心短板", False),
-        ("传统基线方法 C", "[3]", "简述经典传统方案的基本实现方式", "指出其在复杂工况或大规模任务下的性能退化", False),
+def _policy_table() -> str:
+    """The example uses a single native table for the policy comparison."""
+    headers = ["策略", "如何选择下一个作业", "何时交出 CPU"]
+    rows = [
+        ["先来先服务 FIFO", "取队首作业", "作业完成"],
+        ["短作业优先 SJF", "选择运行时间最短的作业", "作业完成"],
+        ["时间片轮转 RR", "取队首作业", "作业完成或时间片用尽"],
     ]
+    widths = [3200400, 4206240, 3870960]
+    return _table_xml(headers, rows, widths, 16, 1005840, example_links=True)
 
-    row_xmls = [f'<a:tr h="548640">{header_cells}</a:tr>']
-    for r_idx, (name, cite, idea, limit, has_appendix) in enumerate(rows_data):
-        bg = C_LIGHT if r_idx % 2 == 1 else C_WHITE
-        bot = (19050, C_PRIMARY) if r_idx == len(rows_data) - 1 else (6350, C_GRAY_BORDER)
-        if has_appendix:
-            name_runs = (
-                _run_xml(name, font_pt=13, bold=True, color_hex=C_DARK, hlink_rid=appendix_rid)
-                + _run_xml(" ↗", font_pt=10, color_hex=C_GRAY, hlink_rid=appendix_rid)
-                + _run_xml(f" {cite}", font_pt=11, color_hex=C_PRIMARY, superscript=True, hlink_rid=refs_rid)
-            )
-        else:
-            name_runs = (
-                _run_xml(name, font_pt=13, bold=True, color_hex=C_DARK)
-                + _run_xml(f" {cite}", font_pt=11, color_hex=C_PRIMARY, superscript=True, hlink_rid=refs_rid)
-            )
-        cells = (
-            _table_cell_xml(name_runs, fill_hex=bg, bottom_border=bot, align="l")
-            + _table_cell_xml(_run_xml(idea, font_pt=13, color_hex=C_DARK), fill_hex=bg, bottom_border=bot, align="l")
-            + _table_cell_xml(_run_xml(limit, font_pt=13, color_hex=C_DARK), fill_hex=bg, bottom_border=bot, align="l")
-        )
-        row_xmls.append(f'<a:tr h="914400">{cells}</a:tr>')
 
+def comparison_table(headers: List[str], rows: List[List[str]], weights: List[int], font_pt: int = 15) -> str:
+    """Editable full-width comparison for layout 7. Weights set relative column widths."""
+    if (not rows or not weights or min(weights) <= 0 or len(weights) != len(headers)
+            or any(len(row) != len(headers) for row in rows)):
+        raise ValueError("Provide data rows and one positive width per column.")
+    widths = [round(11277600 * weight / sum(weights)) for weight in weights]
+    row_height = min(1005840, (4150000 - 640080) // len(rows))
+    if row_height < font_pt * 12700 + 109728:
+        raise ValueError("Too many rows for layout 7. Split the table across slides.")
+    return _table_xml(headers, rows, widths, font_pt, row_height)
+
+
+def _table_xml(headers, rows, widths, font_pt, row_height, *, example_links=False):
+    grid = "".join(f'<a:gridCol w="{width}"/>' for width in widths)
+    xml = []
+    for i, row in enumerate([headers] + rows):
+        bg = C_PRIMARY if i == 0 else (C_LIGHT if i % 2 == 0 else C_WHITE)
+        cells = []
+        for j, value in enumerate(row):
+            link = example_links and i == 3 and j == 0
+            runs = _run_xml(value + (" ↗" if link else ""), font_pt=font_pt, bold=not i or not j,
+                            color_hex=C_WHITE if not i else C_DARK, hlink_rid="rId2" if link else None)
+            if example_links and i and j == 0:
+                runs += _cite(("1,2", "2,3", "1,4")[i - 1])
+            cells.append(_table_cell_xml(runs, fill_hex=bg,
+                         bottom_border=(19050, C_PRIMARY) if i == len(rows) else None))
+        height = 640080 if not i else row_height
+        xml.append(f'<a:tr h="{height}">{"".join(cells)}</a:tr>')
+    top = 1333500
+    total = 640080 + len(rows) * row_height
     return (
-        f'<p:graphicFrame>'
-        f'<p:nvGraphicFramePr><p:cNvPr id="{sp_id}" name="Related Work Summary Table"/>'
-        f'<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>'
-        f'<p:xfrm><a:off x="457200" y="1234440"/><a:ext cx="11277600" cy="3474720"/></p:xfrm>'
-        f'<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table">'
-        f'<a:tbl><a:tblPr firstRow="1" bandRow="1"/><a:tblGrid>{grid}</a:tblGrid>{"".join(row_xmls)}</a:tbl>'
-        f'</a:graphicData></a:graphic>'
-        f'</p:graphicFrame>'
+        '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="10" name="Comparison"/>'
+        '<p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>'
+        f'<p:xfrm><a:off x="457200" y="{top}"/><a:ext cx="{sum(widths)}" cy="{total}"/></p:xfrm>'
+        '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table">'
+        f'<a:tbl><a:tblPr firstRow="1"/><a:tblGrid>{grid}</a:tblGrid>{"".join(xml)}</a:tbl>'
+        '</a:graphicData></a:graphic></p:graphicFrame>'
     )
+
+
+def figure_notes(heading: str, pairs: List[Tuple[str, str]]) -> str:
+    """Editable right-hand notes for a layout 6 figure."""
+    content = _paragraph_xml(heading, font_pt=17, bold=True, color_hex=C_PRIMARY, no_bullet=True)
+    for term, detail in pairs:
+        content += _paragraph_xml("", no_bullet=True, space_before_pt=17, runs_xml=(
+            _run_xml("■ ", color_hex=C_PRIMARY, font_pt=12)
+            + _run_xml(term, bold=True, color_hex=C_DARK, font_pt=15)
+            + _run_xml(detail, color_hex=C_DARK, font_pt=15)))
+    return _rect_shape_xml(17, "Figure notes", 7570000, 1460000, 4150000, 3770000,
+                           None, paragraphs=content)
+
+
+def _outline(sections: List[str], topics: List[str], start: int) -> str:
+    """Separate the hierarchy from the section text so it stays editable."""
+    paragraphs = []
+    for i, name in enumerate(sections):
+        paragraphs.append(_paragraph_xml("", no_bullet=True, space_before_pt=12 if i else 0,
+            runs_xml=_run_xml("■ ", font_pt=16, color_hex=C_PRIMARY)
+            + _run_xml(f"{start+i+1}.  {name}", font_pt=18, bold=True, color_hex=C_DARK)))
+        if topics and topics[i].strip():
+            paragraphs.append(_paragraph_xml("", no_bullet=True, space_before_pt=2,
+                runs_xml=_run_xml("    ▶ ", font_pt=12, color_hex=C_ORANGE)
+                + _run_xml(topics[i].strip(), font_pt=13, color_hex="505562")))
+    return _slide_placeholder_content_xml(3, "Outline Body", "body", 1, "".join(paragraphs))
+
+
+def _callout(before: str, focus: str, after: str, *, bottom: bool, cite: str = "") -> str:
+    # Same horizontal grid for experimental conditions, diagrams and findings.
+    runs = "".join(_run_xml(value, font_pt=14, bold=True, color_hex=color)
+                   for value, color in [(before, C_DARK), (focus, C_PRIMARY), (after, C_DARK)] if value)
+    if cite:
+        runs += _cite(cite)
+    return _rect_shape_xml(
+        51 if bottom else 50, "Takeaway" if bottom else "Conditions",
+        457200, 5640000 if bottom else 970000, 11277600, 560000 if bottom else 440000,
+        C_ROSE if bottom else C_WHITE, border_hex=C_ROSE_BORDER if bottom else C_GRAY_BORDER,
+        paragraphs=_paragraph_xml("", align="ctr" if bottom else "l", no_bullet=True, runs_xml=runs))
+
+
+def _references(entries: List[str], starts: Optional[List[int]] = None) -> List[Tuple[int, str]]:
+    """Render references and optionally record the first page index for each entry."""
+    import unicodedata
+
+    # Match the body placeholders on layouts 4 and 5, allowing for their
+    # text insets and a margin for differences between installed fonts.
+    widths = {4: 850, 5: 395}  # points
+    height = 375  # points
+    gap = 12
+
+    def glyph_width(char: str) -> float:
+        if unicodedata.combining(char):
+            return 0
+        if unicodedata.east_asian_width(char) in ("F", "W"):
+            return 1
+        if char in " ilI.,:;!’'|":
+            return 0.3
+        if char in "mMwW@":
+            return 0.9
+        return 0.63 if char.isupper() else 0.55
+
+    def lines(text: str, width: int, font: int) -> List[str]:
+        result = []
+        for paragraph in text.split("\n"):
+            line = []
+            used = 0.0
+            limit = width / font
+            for word in re.findall(r"[\x00-\x7f\u00a0-\u024f]+|[^\x00-\x7f\u00a0-\u024f]", paragraph):
+                for token in re.findall(r"\s+|\S+", word):
+                    size = sum(map(glyph_width, token))
+                    if line and used + size > limit:
+                        result.append("".join(line).rstrip())
+                        line, used = [], 0.0
+                    if not line and token.isspace():
+                        continue
+                    for char in token:
+                        size = glyph_width(char)
+                        if line and used + size > limit:
+                            result.append("".join(line).rstrip())
+                            line, used = [], 0.0
+                        line.append(char)
+                        used += size
+            result.append("".join(line).rstrip())
+        return result
+
+    def render(columns: List[List[str]], layout: int, font: int) -> Tuple[int, str]:
+        shapes = []
+        for col, items in enumerate(columns, 1):
+            paragraphs = "".join(
+                _paragraph_xml("", no_bullet=True, space_before_pt=gap if i else 0,
+                               runs_xml="<a:br/>".join(
+                                   _run_xml(line, font_pt=font, color_hex=C_DARK)
+                                   for line in item.split("\n")
+                               ))
+                for i, item in enumerate(items)
+            )
+            shapes.append(_slide_placeholder_content_xml(2 + col, f"References {col}",
+                                                          "body", col, paragraphs))
+        return layout, "".join(shapes)
+
+    def fit(items: List[str]) -> Optional[Tuple[int, str]]:
+        for layout, font in ((4, 18), (4, 16), (5, 18), (5, 16), (4, 14), (5, 14)):
+            if layout == 5 and len(items) < 2:
+                continue
+            heights = [0.0]
+            for item in items:
+                heights.append(heights[-1] + len(lines(item, widths[layout], font)) * font * 1.25 + gap)
+            total = heights[-1]
+            if layout == 4:
+                if total - gap <= height:
+                    return render([items], layout, font)
+            else:
+                split = min(range(1, len(items)), key=lambda i: abs(total - 2 * heights[i]))
+                if max(heights[split], total - heights[split]) - gap <= height:
+                    return render([items[:split], items[split:]], layout, font)
+        return None
+
+    pages = []
+    current = []
+    fitted = None
+    for number, entry in enumerate(entries, 1):
+        item = f"[{number}]  {entry}"
+        candidate = fit(current + [item])
+        if candidate is None and fitted is not None:
+            pages.append(fitted)
+            current = []
+            candidate = fit([item])
+        if starts is not None:
+            starts.append(len(pages))
+        if candidate is None:
+            # An unusually long citation can also continue onto another page.
+            wrapped = lines(item, widths[4], 16)
+            per_page = int(height / (16 * 1.25))
+            for offset in range(0, len(wrapped), per_page):
+                chunk = "\n".join(wrapped[offset:offset + per_page])
+                pages.append(render([[chunk]], 4, 16))
+            current, fitted = [], None
+        else:
+            current.append(item)
+            fitted = candidate
+    if fitted is not None:
+        pages.append(fitted)
+    return pages
+
+
+def _link_references(slides, first_body: int, references: Dict[str, str]):
+    """Resolve [@key] markers in reading order after the outline has been laid out."""
+    marker = re.compile(r"\[@([\w.:-]+)\]")
+    numbers = {}
+    pending = []
+    for i in range(first_body, len(slides)):
+        layout, xml, links = slides[i]
+        if "[@" not in xml:
+            continue
+        root = ET.fromstring(xml)
+        used = {rid for rid, _ in links}
+        for paragraph in root.iter(f"{{{NS_A}}}p"):
+            for run in list(paragraph.findall(f"{{{NS_A}}}r")):
+                value = run.findtext(f"{{{NS_A}}}t", "")
+                fields = marker.split(value)
+                if any("[@" in field for field in fields[::2]):
+                    raise ValueError(f"Slide {i+1}: invalid citation marker in {value!r}.")
+                if len(fields) == 1:
+                    continue
+                at = list(paragraph).index(run)
+                paragraph.remove(run)
+                for j, field in enumerate(fields):
+                    if not field:
+                        continue
+                    if j % 2:
+                        if not references.get(field, "").strip():
+                            raise ValueError(f"Slide {i+1}: unknown or empty reference [@{field}].")
+                        number = numbers.setdefault(field, len(numbers) + 1)
+                        rid = f"ref{number}"
+                        while rid in used:
+                            rid += "_"
+                        used.add(rid)
+                        pending.append((links, rid, number))
+                        node = ET.fromstring(f'<root xmlns:a="{NS_A}" xmlns:r="{NS_R}">'
+                                             f'{_cite(str(number), rid)}</root>')[0]
+                    else:
+                        node = deepcopy(run)
+                        node.find(f"{{{NS_A}}}t").text = field
+                    paragraph.insert(at, node)
+                    at += 1
+        for prefix, ns in (("p", NS_P), ("a", NS_A), ("r", NS_R)):
+            ET.register_namespace(prefix, ns)
+        slides[i] = (layout, XML_DECL + ET.tostring(root, encoding="unicode"), links)
+    starts = []
+    bibliography = _references([references[k] for k in numbers], starts)
+    for links, rid, number in pending:
+        links.append((rid, f"slide{len(slides) + 1 + starts[number - 1]}.xml"))
+    return bibliography
 
 
 def _wrap_slide_xml(shapes_xml: str) -> str:
@@ -988,22 +954,24 @@ def _build_starter_slides(
     institute: str,
     date_str: str,
     sections: List[str],
+    example: bool,
+    toc: bool,
+    topics: List[str],
+    pages: Optional[List[Page]] = None,
+    references: Optional[Dict[str, str]] = None,
 ) -> List[Tuple[int, str, List[Tuple[str, str]]]]:
     """Return list of (layout_num, slide_xml, extra_slide_jump_rels[(rid, target_slide)])."""
     slides: List[Tuple[int, str, List[Tuple[str, str]]]] = []
-    sec2_idx = 1 if len(sections) > 1 else 0
-    sec3_idx = 2 if len(sections) > 2 else sec2_idx
-    last_idx = len(sections) - 1 if sections else None
-
     # Slide 1: Cover (Layout 1)
     title_paras = _paragraph_xml(title, font_pt=26, bold=True, color_hex=C_WHITE, align="ctr", no_bullet=True)
     if subtitle:
         title_paras += _paragraph_xml(subtitle, font_pt=16, color_hex=C_WHITE, align="ctr", no_bullet=True, space_before_pt=10)
-    meta_paras = _paragraph_xml(author, font_pt=18, bold=True, color_hex=C_DARK, align="ctr", no_bullet=True)
+    meta_paras = _paragraph_xml(author, font_pt=18, bold=True, color_hex=C_DARK, align="ctr", no_bullet=True) if author else ""
     if email:
         meta_paras += _paragraph_xml(email, font_pt=14, color_hex=C_GRAY, align="ctr", no_bullet=True, latin=FONT_MONO, space_before_pt=6)
     meta_paras += _paragraph_xml(institute, font_pt=14, color_hex=C_DARK, align="ctr", no_bullet=True, space_before_pt=14)
-    meta_paras += _paragraph_xml(date_str, font_pt=15, color_hex=C_DARK, align="ctr", no_bullet=True, space_before_pt=14)
+    if date_str:
+        meta_paras += _paragraph_xml(date_str, font_pt=15, color_hex=C_DARK, align="ctr", no_bullet=True, space_before_pt=14)
     slides.append((
         1,
         _wrap_slide_xml(
@@ -1013,307 +981,171 @@ def _build_starter_slides(
         [],
     ))
 
-    # Slide 2: TOC (Layout 2)
-    toc_paras = ""
-    for idx, sec in enumerate(sections, start=1):
-        toc_paras += _paragraph_xml(f"{idx}.  {sec}", level=0, font_pt=19, bold=True, color_hex=C_DARK, space_before_pt=10)
-        toc_paras += _paragraph_xml("子主题占位（按需修改或删除）", level=1, font_pt=14, color_hex=C_GRAY, space_before_pt=3)
-    slides.append((
-        2,
-        _wrap_slide_xml(
-            _slide_placeholder_content_xml(2, "Slide Title", "title", None, _paragraph_xml("目录", no_bullet=True))
-            + _slide_placeholder_content_xml(3, "TOC Content", "body", 1, toc_paras)
-        ),
-        [],
-    ))
-
-    # Slide 3: Section Divider (Layout 3)
-    first_sec = sections[0] if sections else "研究背景与科学问题"
-    slides.append((
-        3,
-        _wrap_slide_xml(
-            _top_section_bar_xml(sections, active_idx=0, start_id=60)
-            + _slide_placeholder_content_xml(
-                2, "Center Banner", "title", None,
-                _paragraph_xml(first_sec, font_pt=28, bold=True, color_hex=C_WHITE, align="ctr", no_bullet=True),
-            )
-        ),
-        [],
-    ))
-
-    # Slide 4: Scientific Problem (Layout 6 — generic academic example)
-    s4_fig = (
-        _paragraph_xml("【左区：权衡曲线 / 机理冲突图 / 预实验数据图】", font_pt=14, bold=True, color_hex=C_PRIMARY, align="ctr", no_bullet=True, space_before_pt=24)
-        + _paragraph_xml("可视化展示现有方案的性能边界与本文拟突破的目标区间。", font_pt=13, color_hex=C_GRAY, align="ctr", no_bullet=True, space_before_pt=10)
-    )
-    s4_right = (
-        _paragraph_xml(
-            "", level=0,
-            runs_xml=(
-                _run_xml("关键现象与瓶颈：", font_pt=16, bold=True, color_hex=C_DARK)
-                + _run_xml("概括目标场景下的核心制约因素与现有缺陷", font_pt=16, color_hex=C_DARK)
-                + _run_xml("[1,2]", font_pt=12, color_hex=C_PRIMARY, superscript=True, hlink_rid="rId2")
-                + _run_xml("。", font_pt=16, color_hex=C_DARK)
-            ),
+    def add(layout: int, heading: str, section: Optional[int], content: str,
+            links: Tuple[Tuple[str, str], ...] = ()) -> None:
+        nav = _top_section_bar_xml(sections, active_idx=section, start_id=60) if section is not None else ""
+        heading_xml = _slide_placeholder_content_xml(
+            2, "Slide Title", "title", None, _paragraph_xml(heading, no_bullet=True)
         )
-        + _paragraph_xml(
-            "", level=0, space_before_pt=12,
-            runs_xml=(
-                _run_xml("核心权衡矛盾：", font_pt=16, bold=True, color_hex=C_DARK)
-                + _run_xml("说明指标 A（如开销/复杂度）与指标 B（如精度/时延）之间难以兼顾的根源。", font_pt=16, color_hex=C_DARK)
-            ),
-        )
-        + _paragraph_xml(
-            "", level=0, space_before_pt=12,
-            runs_xml=(
-                _run_xml("预实验支撑：", font_pt=16, bold=True, color_hex=C_DARK)
-                + _run_xml("结合自身预实验结果与国内外现状，推导出拟验证的科学假说。", font_pt=16, color_hex=C_DARK)
-            ),
-        )
-    )
-    s4_bottom = _paragraph_xml(
-        "", no_bullet=True,
-        runs_xml=(
-            _run_xml("核心科学问题：", font_pt=15, bold=True, color_hex=C_PRIMARY)
-            + _run_xml("如何在", font_pt=15, bold=True, color_hex=C_DARK)
-            + _run_xml("关键约束条件", font_pt=15, bold=True, color_hex=C_PRIMARY)
-            + _run_xml("下，解耦核心矛盾并实现面向复杂工况的高效精准求解？", font_pt=15, bold=True, color_hex=C_DARK)
-        ),
-    )
-    slides.append((
-        6,
-        _wrap_slide_xml(
-            _top_section_bar_xml(sections, active_idx=0, start_id=60)
-            + _slide_placeholder_content_xml(2, "Slide Title", "title", None, _paragraph_xml("核心科学问题与研究目标", no_bullet=True))
-            + _slide_placeholder_content_xml(3, "Problem Figure Zone", "body", 1, s4_fig)
-            + _slide_placeholder_content_xml(4, "Problem Analysis Zone", "body", 2, s4_right)
-            + _slide_placeholder_content_xml(5, "Core Scientific Problem Box", "body", 3, s4_bottom)
-        ),
-        [("rId2", "slide9.xml")],
-    ))
+        slides.append((layout, _wrap_slide_xml(nav + heading_xml + content), list(links)))
 
-    # Slide 5: Related Work Summary Table (Layout 7 — subtle text hyperlinks to Appendix & References)
-    s5_gap = _paragraph_xml(
-        "", align="ctr", no_bullet=True,
-        runs_xml=(
-            _run_xml("研究现状小结：现有工作难以同时满足", font_pt=15, bold=True, color_hex=C_DARK)
-            + _run_xml("关键需求一、关键需求二与关键需求三", font_pt=15, bold=True, color_hex=C_PRIMARY)
-            + _run_xml("，亟需提出新机制。", font_pt=15, bold=True, color_hex=C_DARK)
-        ),
-    )
-    slides.append((
-        7,
-        _wrap_slide_xml(
-            _top_section_bar_xml(sections, active_idx=sec2_idx, start_id=60)
-            + _slide_placeholder_content_xml(2, "Slide Title", "title", None, _paragraph_xml("国内外研究现状总览", no_bullet=True))
-            + _related_work_table_xml(sp_id=70, appendix_rid="rId2", refs_rid="rId3")
-            + _slide_placeholder_content_xml(4, "Research Gap Summary", "body", 2, s5_gap)
-        ),
-        [("rId2", "slide11.xml"), ("rId3", "slide9.xml")],
-    ))
+    def body(index: int, *lines: str) -> str:
+        paragraphs = "".join(
+            _paragraph_xml(line, font_pt=17, no_bullet=True, space_before_pt=14 if i else 0)
+            for i, line in enumerate(lines)
+        )
+        return _slide_placeholder_content_xml(2 + index, "Content", "body", index, paragraphs or "<a:p/>")
 
-    # Slide 6: Technical Roadmap (Layout 8 — 3-Column Vertical Swimlane Topology)
-    roadmap_contents = [
-        ("现状剖析与问题凝练", "文献调研与差距分析  →  预实验规律发现  →  核心科学问题提出"),
-        ("研究内容一：理论建模与机理分析", "约束条件刻画  →  理论边界推导  →  核心模型构建"),
-        ("研究内容二：关键算法与机制设计", "创新机制设计  →  高效求解算法  →  协同优化策略"),
-        ("实验验证与综合评估", "基准平台搭建  →  对比与消融实验  →  原型应用与成果产出"),
+    if example:
+        topics = ["单核调度模型  ·  响应时间与周转时间",
+                  "先来先服务  ·  短作业优先  ·  时间片轮转  ·  作业执行时序",
+                  "时间片长度  ·  各作业耗时与均值"]
+    if toc or topics:
+        # Keep the reference deck’s type sizes when the outline needs more than one page.
+        per_page = 5 if topics else 9
+        for start in range(0, len(sections), per_page):
+            end = start + per_page
+            add(2, "目录", None, _outline(sections[start:end], topics[start:end], start))
+    if pages is not None:
+        for page in pages:
+            if not page.title.strip() or page.layout not in range(3, 11):
+                raise ValueError("An authored page needs a title and layout 3–10.")
+            if page.section is not None and not 0 <= page.section < len(sections):
+                raise ValueError(f"Unknown section on {page.title}.")
+            areas = LAYOUT_AREAS.get(page.layout, [])
+            if len(page.slots) > len(areas) or isinstance(page.slots, str):
+                raise ValueError(f"Invalid slot list for layout {page.layout} on {page.title}.")
+            content = page.content_xml
+            for idx, slot in enumerate(page.slots, 1):
+                if slot is None or isinstance(slot, Figure):
+                    continue
+                lines = (slot,) if isinstance(slot, str) else slot
+                if not any(line.strip() for line in lines):
+                    continue
+                if page.layout == 9 and idx in (1, 3):
+                    content += _callout(" ".join(lines), "", "", bottom=idx == 3)
+                else:
+                    content += body(idx, *lines)
+            if not content.strip() and not any(isinstance(slot, Figure) for slot in page.slots) and areas:
+                raise ValueError(f"No content on {page.title}.")
+            add(page.layout, page.title, page.section, content, page.links)
+        if references is not None or any("[@" in xml for _, xml, _ in slides[-len(pages):]):
+            for layout, content in _link_references(slides, len(slides) - len(pages), references or {}):
+                add(layout, "参考文献", None, content)
+        return slides
+    if not example:
+        for i, section in enumerate(sections):
+            add(4, section, i, body(1))
+        return slides
+
+    add(6, "单核调度模型", 0, figure_notes("作业与队列", [
+        ("初始状态  ", "A、B、C 同时到达，按字母顺序入队。"),
+        ("处理器  ", "同一时刻只运行一个作业，不计切换开销。"),
+        ("时间片轮转  ", "作业用完时间片后，若尚未完成，就回到队尾。"),
+    ]))
+    definition = _paragraph_xml("", no_bullet=True, runs_xml=(
+        _run_xml("计时定义", font_pt=14, bold=True, color_hex=C_PRIMARY) + _cite("1")))
+    add(8, "响应时间与周转时间", 0,
+        _rect_shape_xml(14, "Metric definitions", 457200, 1060000, 11277600, 1590000,
+                        "FAFAFB", border_hex=C_GRAY_BORDER, prst="roundRect")
+        + _rect_shape_xml(15, "Definitions", 560000, 1090000, 10300000, 400000,
+                          None, paragraphs=definition)
+        + _rect_shape_xml(16, "Time origin", 550000, 2210000, 11000000, 370000,
+                          None, "两者都从到达时刻算起。响应时间计至首次运行，周转时间计至作业完成。",
+                          font_pt=13, text_hex=C_GRAY)
+        + _rect_shape_xml(18, "Worked example", 457200, 2850000, 11000000, 390000, None,
+                          "先来先服务下的作业 B", font_pt=15, text_hex=C_DARK, bold=True, align="l"),
+        (("rId3", "slide9.xml"),))
+    add(7, "调度策略", 1, _policy_table()
+        + body(2, "本例假设调度器已知各作业所需的 CPU 时间。短作业优先采用非抢占方式。"),
+        (("rId2", "slide11.xml"), ("rId3", "slide9.xml")))
+    add(9, "作业执行时序", 1,
+        _callout("时间片为 ", "1 ms", "。圆点标出 B 首次运行的时刻，菱形标出 B 完成的时刻。", bottom=False)
+        + _callout("B 在 SJF 和 RR 下都从 1 ms 开始运行，但在 RR 下晚 ", "2 ms", " 完成。", bottom=True))
+    add(6, "时间片长度与调度时延", 2,
+        _callout("采用时间片轮转，保持初始队列不变。时间片从 ", "1 ms", " 逐步增加到 6 ms。", bottom=False)
+        + figure_notes("队首作业 A", [
+            ("时间片为 5 ms  ", "A 剩余 1 ms，需等 B、C 结束后再运行。"),
+            ("时间片为 6 ms  ", "A 一次运行完毕，三个作业的执行顺序与 FIFO 相同。"),
+        ])
+        + _callout("时间片从 5 ms 增至 6 ms，平均周转时间由 8.00 ms 降至 ", "7.67 ms", "。", bottom=True))
+    add(8, "三种策略的时延对比", 2,
+        _callout("时间片为 1 ms 时，RR 的平均响应时间最短（1.00 ms），",
+                 "SJF 的平均周转时间最短", "（4.33 ms）。", bottom=True))
+    # The sample bibliography occupies slide 9, the target of its fixed citation links.
+    (reference_page,) = _references([
+        'R. H. Arpaci-Dusseau and A. C. Arpaci-Dusseau, “Scheduling: Introduction,” Operating Systems: Three Easy Pieces, ch. 7.',
+        'A. Silberschatz, P. B. Galvin, and G. Gagne, Operating System Concepts, 10th ed., ch. 5, Wiley, 2018.',
+        'J. T. Bell, “CPU Scheduling,” Operating Systems Course Notes, University of Illinois Chicago, sec. 5.3.2.',
+        'J. Kubiatowicz, “Deadlock (cont’d), Thread Scheduling,” CS 162: Operating Systems and Systems Programming, UC Berkeley, lecture 10, Fall 2007.',
+    ])
+    add(reference_page[0], "参考文献", 2, reference_page[1])
+    slides.append((10, _wrap_slide_xml(_slide_placeholder_content_xml(
+        2, "Center Banner", "title", None,
+        _paragraph_xml("感谢聆听", font_pt=28, bold=True, color_hex=C_WHITE, align="ctr", no_bullet=True)
+    )), []))
+    code = [
+        "from collections import deque",
+        'queue = deque([("A", 6), ("B", 2), ("C", 1)])',
+        "quantum, trace = 1, []",
+        "while queue:",
+        "    job, left = queue.popleft()",
+        "    run = min(quantum, left)",
+        "    trace.extend([job] * run)",
+        "    if left > run:",
+        "        queue.append((job, left - run))",
     ]
-    roadmap_methods = [
-        "文献计量分析\n预实验剖析\n需求建模",
-        "理论分析方法\n数学建模\n复杂度分析",
-        "核心算法设计\n系统架构优化\n自适应调度",
-        "对比评测实验\n消融与鲁棒性\n原型系统验证",
-    ]
-    rm_shapes = [
-        _top_section_bar_xml(sections, active_idx=sec2_idx, start_id=60),
-        _slide_placeholder_content_xml(2, "Slide Title", "title", None, _paragraph_xml("总体技术路线", no_bullet=True)),
-    ]
-    ph_id = 1
-    sp_id = 3
-    for r_idx in range(4):
-        c_title, c_flow = roadmap_contents[r_idx]
-        c_paras = (
-            _paragraph_xml(c_title, font_pt=13, bold=True, color_hex=C_PRIMARY, no_bullet=True)
-            + _paragraph_xml(c_flow, font_pt=12, color_hex=C_DARK, no_bullet=True, space_before_pt=4)
-        )
-        rm_shapes.append(_slide_placeholder_content_xml(sp_id, f"Roadmap Content Row {r_idx + 1}", "body", ph_id, c_paras))
-        sp_id += 1
-        ph_id += 1
-
-        m_paras = "".join(
-            _paragraph_xml(line, font_pt=12, color_hex=C_DARK, align="ctr", no_bullet=True, space_before_pt=2 if i > 0 else 0)
-            for i, line in enumerate(roadmap_methods[r_idx].splitlines())
-        )
-        rm_shapes.append(_slide_placeholder_content_xml(sp_id, f"Roadmap Method Row {r_idx + 1}", "body", ph_id, m_paras))
-        sp_id += 1
-        ph_id += 1
-    slides.append((8, _wrap_slide_xml("".join(rm_shapes)), []))
-
-    # Slide 7: Three-Part Research Content (Layout 9 — generic template text)
-    s7_top = _paragraph_xml(
-        "", no_bullet=True,
-        runs_xml=(
-            _run_xml("研究思路：针对上述核心瓶颈，提出", font_pt=15, bold=True, color_hex=C_DARK)
-            + _run_xml("核心方法 / 机制名称", font_pt=15, bold=True, color_hex=C_PRIMARY)
-            + _run_xml("，在不牺牲关键约束的前提下完成原理性突破（详细内容可在后 2–3 页展开）。", font_pt=15, bold=True, color_hex=C_DARK)
-        ),
-    )
-    s7_left = (
-        _paragraph_xml("【中左展示区：关键指标表 / 架构图】", font_pt=15, bold=True, color_hex=C_PRIMARY, no_bullet=True)
-        + _paragraph_xml("• 放置核心性能对比表或架构示意图", font_pt=14, color_hex=C_DARK, no_bullet=True, space_before_pt=8)
-        + _paragraph_xml("• 全文字体与字号严格统一", font_pt=14, color_hex=C_GRAY, no_bullet=True, space_before_pt=6)
-    )
-    s7_right = (
-        _paragraph_xml("【中右展示区：实验图 / 原理拆解】", font_pt=15, bold=True, color_hex=C_PRIMARY, no_bullet=True)
-        + _paragraph_xml("• 放置高清实验曲线、时序图或公式", font_pt=14, color_hex=C_DARK, no_bullet=True, space_before_pt=8)
-        + _paragraph_xml("• 突出与主流基线的直观对比", font_pt=14, color_hex=C_GRAY, no_bullet=True, space_before_pt=6)
-    )
-    s7_bottom = _paragraph_xml(
-        "", align="ctr", no_bullet=True,
-        runs_xml=(
-            _run_xml("预期效果与水平：相比主流基线实现", font_pt=15, bold=True, color_hex=C_DARK)
-            + _run_xml("核心指标显著提升与开销大幅下降", font_pt=15, bold=True, color_hex=C_PRIMARY)
-            + _run_xml("，达到领域先进水平。", font_pt=15, bold=True, color_hex=C_DARK)
-        ),
-    )
-    slides.append((
-        9,
-        _wrap_slide_xml(
-            _top_section_bar_xml(sections, active_idx=sec3_idx, start_id=60)
-            + _slide_placeholder_content_xml(2, "Slide Title", "title", None, _paragraph_xml("研究内容一：核心方法总览（三段论示例）", no_bullet=True))
-            + _slide_placeholder_content_xml(3, "Top Approach Statement", "body", 1, s7_top)
-            + _slide_placeholder_content_xml(4, "Middle Left Showcase", "body", 2, s7_left)
-            + _slide_placeholder_content_xml(5, "Middle Right Showcase", "body", 3, s7_right)
-            + _slide_placeholder_content_xml(6, "Bottom Summary Bar", "body", 4, s7_bottom)
-        ),
-        [],
-    ))
-
-    # Slide 8: Work Plan / Experiment Detail (Layout 5)
-    s8_left = (
-        _paragraph_xml("【左栏：实验曲线 / 工作计划甘特图】", font_pt=15, bold=True, color_hex=C_PRIMARY, no_bullet=True)
-        + _paragraph_xml("可直接插入主实验结果图、消融实验图或阶段进度甘特图。", font_pt=14, color_hex=C_GRAY, no_bullet=True, space_before_pt=8)
-    )
-    s8_right = (
-        _paragraph_xml("阶段一：完成理论建模与预实验验证", level=0)
-        + _paragraph_xml("阶段二：完成核心算法实现与基准评测", level=0)
-        + _paragraph_xml("阶段三：完成系统集成、论文撰写与成果总结", level=0)
-    )
-    slides.append((
-        5,
-        _wrap_slide_xml(
-            _top_section_bar_xml(sections, active_idx=last_idx, start_id=60)
-            + _slide_placeholder_content_xml(2, "Slide Title", "title", None, _paragraph_xml("工作计划与预期成果", no_bullet=True))
-            + _slide_placeholder_content_xml(3, "Left Column", "body", 1, s8_left)
-            + _slide_placeholder_content_xml(4, "Right Column", "body", 2, s8_right)
-        ),
-        [],
-    ))
-
-    # Slide 9: References (Layout 4 — generic academic citation format)
-    refs_paras = (
-        _paragraph_xml("[1]  Author A et al., \"Representative Paper Title A,\" Conference / Journal, 2024.", font_pt=14, color_hex=C_DARK, no_bullet=True, space_before_pt=6)
-        + _paragraph_xml("[2]  Author B et al., \"Representative Paper Title B,\" Conference / Journal, 2023.", font_pt=14, color_hex=C_DARK, no_bullet=True, space_before_pt=10)
-        + _paragraph_xml("[3]  Author C et al., \"Foundational Baseline Method C,\" Conference / Journal, 2022.", font_pt=14, color_hex=C_DARK, no_bullet=True, space_before_pt=10)
-    )
-    slides.append((
-        4,
-        _wrap_slide_xml(
-            _top_section_bar_xml(sections, active_idx=last_idx, start_id=60)
-            + _slide_placeholder_content_xml(2, "Slide Title", "title", None, _paragraph_xml("参考文献", no_bullet=True))
-            + _slide_placeholder_content_xml(3, "Main Content", "body", 1, refs_paras)
-        ),
-        [],
-    ))
-
-    # Slide 10: Thank You (Layout 10)
-    slides.append((
-        10,
-        _wrap_slide_xml(
-            _top_section_bar_xml(sections, active_idx=last_idx, start_id=60)
-            + _slide_placeholder_content_xml(
-                2, "Center Banner", "title", None,
-                _paragraph_xml("感谢聆听", font_pt=28, bold=True, color_hex=C_WHITE, align="ctr", no_bullet=True),
-            )
-        ),
-        [],
-    ))
-
-    # Slide 11: Appendix — Related Work Detail Slide (subtle icon-only return link, generic text)
-    s11_title = _paragraph_xml(
-        "", no_bullet=True,
-        runs_xml=(
-            _run_xml("附录 1：代表方案 A 原理与局限详述", font_pt=22, bold=True, color_hex=C_PRIMARY)
-            + _run_xml("[1]", font_pt=14, bold=True, color_hex=C_PRIMARY, superscript=True, hlink_rid="rId3")
-        ),
-    )
-    s11_left = (
-        _paragraph_xml("【此处插入该文献的系统架构原图】", font_pt=15, bold=True, color_hex=C_PRIMARY, align="ctr", no_bullet=True, space_before_pt=36)
-        + _paragraph_xml("Author A et al. (Venue'24) Fig. X", font_pt=12, color_hex=C_GRAY, align="ctr", no_bullet=True, space_before_pt=16)
-    )
-    s11_right = (
-        _paragraph_xml("核心思路", font_pt=16, bold=True, color_hex=C_DEEP, no_bullet=True)
-        + _paragraph_xml("要点一：概括该代表工作的核心技术机制与创新点。", level=0, font_pt=15)
-        + _paragraph_xml("要点二：说明其依赖的前提假设与运行条件。", level=0, font_pt=15)
-        + _paragraph_xml("为何在目标场景不适用", font_pt=16, bold=True, color_hex=C_PRIMARY, no_bullet=True, space_before_pt=16)
-        + _paragraph_xml("局限一：说明其核心假设在本文场景下失效的原因。", level=0, font_pt=15)
-        + _paragraph_xml("局限二：指出其开销、精度或资源约束方面的不足。", level=0, font_pt=15)
-    )
-    # Subtle borderless return icon in top-right (non-intrusive)
-    back_icon = _rect_shape_xml(
-        sp_id=80,
-        name="Back To Related Work Icon",
-        x=11200000,
-        y=457200,
-        cx=548640,
-        cy=411480,
-        fill_hex=None,
-        border_hex=None,
-        text="↩",
-        text_hex=C_GRAY,
-        font_pt=14,
-        bold=False,
-        align="r",
-        prst="rect",
-        hlink_rid="rId2",
-    )
-    slides.append((
-        5,
-        _wrap_slide_xml(
-            _top_section_bar_xml(sections, active_idx=None, start_id=60)
-            + _slide_placeholder_content_xml(2, "Slide Title", "title", None, s11_title)
-            + back_icon
-            + _slide_placeholder_content_xml(3, "Left Column", "body", 1, s11_left)
-            + _slide_placeholder_content_xml(4, "Right Column", "body", 2, s11_right)
-        ),
-        [("rId2", "slide5.xml"), ("rId3", "slide9.xml")],
-    ))
-
+    listing = "".join(_paragraph_xml(line, font_pt=14, no_bullet=True, latin="Menlo",
+                                    color_hex=C_DARK, space_before_pt=4) for line in code)
+    add(6, "时间片轮转算法", None,
+        _rect_shape_xml(80, "Back to policies", 11100000, 457200, 610000, 440000,
+                        None, "↩", text_hex=C_PRIMARY, font_pt=16, hlink_rid="rId2")
+        + _rect_shape_xml(18, "Python", 457200, 1670000, 6860000, 3550000,
+                          "FAFAFB", border_hex=C_GRAY_BORDER, paragraphs=listing, left_inset=310000)
+        + figure_notes("第一次调度", [
+            ("取队首  ", "A 需要 6 ms，本轮分配 1 ms。"),
+            ("更新队列  ", "A 剩余 5 ms，排在 B 和 C 之后。"),
+            ("运行记录  ", "每个字母对应 1 ms。完整序列为 ABCABAAAA。"),
+        ])
+        + _callout("每轮从队首取一个作业，", "未完成的作业", "重新排到队尾。", bottom=False, cite="4"),
+        (("rId2", "slide5.xml"), ("rId3", "slide9.xml")))
     return slides
 
 
 def create_shtu_pptx(
     output_path: Path,
     *,
-    title: str = "上海科技大学学术汇报标题",
-    short_title: str = "SHTU Academic Talk",
-    subtitle: str = "副标题或研究方向简述",
-    author: str = "Author Name",
-    email: str = "name@shanghaitech.edu.cn",
+    title: str = "学术汇报",
+    short_title: str = "",
+    subtitle: str = "",
+    author: str = "",
+    email: str = "",
     institute: str = "ShanghaiTech University",
     date_str: str = "",
     sections: Optional[List[str]] = None,
+    example: bool = False,
+    toc: bool = False,
+    topics: Optional[List[str]] = None,
+    pages: Optional[List[Page]] = None,
+    references: Optional[Dict[str, str]] = None,
 ) -> Dict[str, Any]:
-    """Generate a complete `.pptx` with SHTU Slide Master, 10 Slide Layouts, and 11 starter slides."""
-    sec_list = [
-        s.strip()
-        for s in (sections or ["研究背景与科学问题", "研究现状与技术路线", "研究内容与实验", "工作计划与总结"])
-        if s.strip()
-    ]
-    if not date_str:
+    """Build an outline, authored pages or the bundled example."""
+    if pages is not None and (not pages or example):
+        raise ValueError("Pass a nonempty list of pages without example=True.")
+    if references is not None and pages is None:
+        raise ValueError("References require authored pages.")
+    if example:
+        title, short_title = "单核调度中的响应时间与周转时间", "单核作业调度"
+        subtitle, author, email, date_str = "三个作业的调度算例", "", "", ""
+        sections = ["作业与指标", "调度策略", "结果比较"]
+    elif not date_str and pages is None:
         today = dt.date.today()
         date_str = f"{today.year} 年 {today.month} 月 {today.day} 日"
+    sec_list = [s.strip() for s in sections or [] if s.strip()] or list(DEFAULT_SECTIONS)
+    if topics and len(topics) != len(sec_list):
+        raise ValueError("Provide one --topic per section.")
+    if not short_title and len(title) <= 18:
+        short_title = title
 
     starter_slides = _build_starter_slides(
         title=title,
@@ -1323,6 +1155,11 @@ def create_shtu_pptx(
         institute=institute,
         date_str=date_str,
         sections=sec_list,
+        example=example,
+        toc=toc,
+        topics=topics or [],
+        pages=pages,
+        references=references,
     )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1406,36 +1243,72 @@ def create_shtu_pptx(
 </Relationships>
 """
 
-    with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("[Content_Types].xml", content_types_xml)
-        zf.writestr("_rels/.rels", root_rels_xml)
-        zf.writestr("ppt/presentation.xml", presentation_xml)
-        zf.writestr("ppt/_rels/presentation.xml.rels", pres_rels_xml)
-        zf.writestr("ppt/presProps.xml", pres_props_xml)
-        zf.writestr("ppt/viewProps.xml", view_props_xml)
-        zf.writestr("ppt/tableStyles.xml", table_styles_xml)
-        zf.writestr("ppt/theme/theme1.xml", _build_theme_xml())
-        zf.writestr("ppt/slideMasters/slideMaster1.xml", _build_slide_master_xml(author, short_title, institute))
-        zf.writestr("ppt/slideMasters/_rels/slideMaster1.xml.rels", master_rels_xml)
+    # Publish only when every SVG and fallback has been validated and embedded.
+    with tempfile.TemporaryDirectory(dir=output_path.parent) as scratch:
+        draft = Path(scratch) / "draft.pptx"
+        with zipfile.ZipFile(draft, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("[Content_Types].xml", content_types_xml)
+            zf.writestr("_rels/.rels", root_rels_xml)
+            zf.writestr("ppt/presentation.xml", presentation_xml)
+            zf.writestr("ppt/_rels/presentation.xml.rels", pres_rels_xml)
+            zf.writestr("ppt/presProps.xml", pres_props_xml)
+            zf.writestr("ppt/viewProps.xml", view_props_xml)
+            zf.writestr("ppt/tableStyles.xml", table_styles_xml)
+            zf.writestr("ppt/theme/theme1.xml", _build_theme_xml())
+            zf.writestr("ppt/slideMasters/slideMaster1.xml", _build_slide_master_xml(author, short_title, institute))
+            zf.writestr("ppt/slideMasters/_rels/slideMaster1.xml.rels", master_rels_xml)
 
-        for layout_num, layout_name, layout_type in LAYOUT_SPECS:
-            zf.writestr(
-                f"ppt/slideLayouts/slideLayout{layout_num}.xml",
-                _build_slide_layout_xml(layout_num, layout_name, layout_type, sec_list),
-            )
-            zf.writestr(f"ppt/slideLayouts/_rels/slideLayout{layout_num}.xml.rels", layout_rels_xml)
-
-        for idx, (layout_num, slide_xml, extra_rels) in enumerate(starter_slides, start=1):
-            zf.writestr(f"ppt/slides/slide{idx}.xml", slide_xml)
-            rel_lines = [
-                f'  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout{layout_num}.xml"/>'
-            ]
-            for rid, target_slide in extra_rels:
-                rel_lines.append(
-                    f'  <Relationship Id="{rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="{target_slide}"/>'
+            for layout_num, layout_name, layout_type in LAYOUT_SPECS:
+                zf.writestr(
+                    f"ppt/slideLayouts/slideLayout{layout_num}.xml",
+                    _build_slide_layout_xml(layout_num, layout_name, layout_type, sec_list),
                 )
-            slide_rels = XML_DECL + f'<Relationships xmlns="{NS_REL}">\n' + "\n".join(rel_lines) + "\n</Relationships>\n"
-            zf.writestr(f"ppt/slides/_rels/slide{idx}.xml.rels", slide_rels)
+                zf.writestr(f"ppt/slideLayouts/_rels/slideLayout{layout_num}.xml.rels", layout_rels_xml)
+
+            for idx, (layout_num, slide_xml, extra_rels) in enumerate(starter_slides, start=1):
+                zf.writestr(f"ppt/slides/slide{idx}.xml", slide_xml)
+                rel_lines = [
+                    f'  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout{layout_num}.xml"/>'
+                ]
+                for rid, target_slide in extra_rels:
+                    rel_lines.append(
+                        f'  <Relationship Id="{rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="{target_slide}"/>'
+                    )
+                slide_rels = XML_DECL + f'<Relationships xmlns="{NS_REL}">\n' + "\n".join(rel_lines) + "\n</Relationships>\n"
+                zf.writestr(f"ppt/slides/_rels/slide{idx}.xml.rels", slide_rels)
+
+        if pages:
+            # Only the cover (1) and generated outline (2) precede authored pages.
+            first_page = next(i for i, (layout, _, _) in enumerate(starter_slides, 1) if layout not in (1, 2))
+            for number, page in enumerate(pages, first_page):
+                for slot, (_, x, y, w, h) in zip(page.slots, LAYOUT_AREAS.get(page.layout, [])):
+                    if isinstance(slot, Figure):
+                        px, py = _read_png_dimensions(slot.png.read_bytes())
+                        width = min(w, h * px / py)
+                        height = width * py / px
+                        embed_png_into_slide(
+                            draft, number, slot.png, svg_path=slot.svg, name=slot.name,
+                            x_cm=(x + (w - width) / 2) / 360000, y_cm=(y + (h - height) / 2) / 360000,
+                            width_cm=width / 360000,
+                        )
+        if example:
+            for page, stem, x, y, width, alt in [
+                (3, "model", 1.35, 4.0, 18.4, "三个作业所需的 CPU 时间和队列调度路径"),
+                (4, "metrics", None, 4.28, 22, "Rᵢ = Sᵢ − Aᵢ，Tᵢ = Fᵢ − Aᵢ"),
+                (4, "events", None, 9.55, 29.8, "作业 B 的到达、首次运行与完成时刻"),
+                (6, "timeline", None, 4.19, 29.9, "三种策略下的执行顺序和作业 B 的起止时刻"),
+                (7, "quantum", 2.35, 4.44, 15.6, "轮转时间片从 1 ms 增至 6 ms 时的平均时延"),
+                (8, "outcomes", None, 2.91, 28.7, "按作业和策略比较响应时间、周转时间及均值"),
+            ]:
+                embed_png_into_slide(draft, page, FIGURES / f"{stem}.png",
+                                     svg_path=FIGURES / f"{stem}.svg", x_cm=x, y_cm=y,
+                                     width_cm=width, name=alt)
+
+        if pages:
+            report = audit_pptx_file(draft)
+            if not report["ok"]:
+                raise ValueError(report["errors"][0]["message"])
+        draft.replace(output_path)
 
     return {
         "ok": True,
@@ -1445,6 +1318,84 @@ def create_shtu_pptx(
         "layouts": [name for _, name, _ in LAYOUT_SPECS],
         "sections": sec_list,
     }
+
+
+def _canvas(presentation: ET.Element) -> Tuple[int, int]:
+    size = presentation.find(f"{{{NS_P}}}sldSz")
+    if size is None:
+        return SLIDE_W, SLIDE_H
+    return int(size.get("cx", "0")), int(size.get("cy", "0"))
+
+
+def _fits(canvas: Tuple[int, int], x: int, y: int, cx: int, cy: int) -> bool:
+    return x >= 0 and y >= 0 and cx > 0 and cy > 0 and x + cx <= canvas[0] and y + cy <= canvas[1]
+
+
+def _picture_warnings(slide: ET.Element, page: int, canvas: Tuple[int, int]):
+    # Only unrotated pictures in slide coordinates. Groups have local transforms.
+    for pic in slide.findall(f"./{{{NS_P}}}cSld/{{{NS_P}}}spTree/{{{NS_P}}}pic"):
+        transform = pic.find(f"./{{{NS_P}}}spPr/{{{NS_A}}}xfrm")
+        if transform is None or transform.get("rot", "0") != "0":
+            continue
+        off, ext = transform.find(f"{{{NS_A}}}off"), transform.find(f"{{{NS_A}}}ext")
+        if off is None or ext is None:
+            continue
+        label = pic.find(f"./{{{NS_P}}}nvPicPr/{{{NS_P}}}cNvPr")
+        name = label.get("name") if label is not None else "Picture"
+        try:
+            box = (int(off.attrib["x"]), int(off.attrib["y"]), int(ext.attrib["cx"]), int(ext.attrib["cy"]))
+        except (KeyError, ValueError):
+            yield {"code": "INVALID_PICTURE_BOX", "message": f"Slide {page}: {name}"}
+            continue
+        if not _fits(canvas, *box):
+            yield {"code": "PICTURE_OUTSIDE_SLIDE", "message": f"Slide {page}: check cropping of {name}."}
+
+
+def _audit_citations(slides, jumps, warnings):
+    """Check numeric superscripts against numbered entries in the actual slide order."""
+    locations = {}
+    citations = []
+    for page, (part, root) in enumerate(slides, 1):
+        titles = []
+        for shape in root.findall(f".//{{{NS_P}}}sp"):
+            ph = shape.find(f".//{{{NS_P}}}ph")
+            if ph is not None and ph.get("type") in ("title", "ctrTitle"):
+                titles.append("".join(t.text or "" for t in shape.iter(f"{{{NS_A}}}t")))
+        if any(re.match(r"\s*(参考文献|参考资料|references\b|bibliography\b)", t, re.I) for t in titles):
+            for paragraph in root.iter(f"{{{NS_A}}}p"):
+                text = "".join(t.text or "" for t in paragraph.iter(f"{{{NS_A}}}t"))
+                match = re.match(r"\s*\[(\d+)\]", text)
+                if match:
+                    key = int(match[1])
+                    if key in locations:
+                        warnings.append({"code": "DUPLICATE_REFERENCE", "message": f"Slide {page}: repeated [{key}]."})
+                    locations[key] = part
+            continue
+        for run in root.iter(f"{{{NS_A}}}r"):
+            props = run.find(f"{{{NS_A}}}rPr")
+            if props is None or not re.fullmatch(r"[1-9]\d*%?", props.get("baseline", "")):
+                continue
+            label = run.findtext(f"{{{NS_A}}}t", "").strip()
+            if not re.fullmatch(r"\[\d+(?:\s*[,，–-]\s*\d+)*\]", label):
+                continue
+            link = props.find(f"{{{NS_A}}}hlinkClick")
+            rid = link.get(f"{{{NS_R}}}id") if link is not None else None
+            citations.append((page, label, jumps.get((part, rid))))
+    for page, label, target in citations:
+        note = f"Slide {page}: {label}"
+        if not target:
+            warnings.append({"code": "CITATION_NO_JUMP", "message": f"{note} has no internal slide link."})
+        for group in re.split("[,，]", label[1:-1]):
+            ends = [int(v) for v in re.split("[–-]", group)]
+            lo, hi = ends[0], ends[-1]
+            if (len(ends) > 2 or hi < lo or hi - lo >= len(locations)
+                    or any(n not in locations for n in range(lo, hi + 1))):
+                warnings.append({"code": "MISSING_REFERENCE", "message": f"{note} has no matching reference."})
+                break
+            if target and any(locations[n] != target for n in range(lo, hi + 1)):
+                warnings.append({"code": "CITATION_WRONG_PAGE", "message": f"{note} points to {target}."})
+                break
+    return len(citations)
 
 
 def audit_pptx_file(pptx_path: Path) -> Dict[str, Any]:
@@ -1489,17 +1440,52 @@ def audit_pptx_file(pptx_path: Path) -> Dict[str, Any]:
             if req not in names:
                 errors.append({"code": "MISSING_REQUIRED_PART", "message": f"Missing required OOXML part: {req}"})
 
+        slide_ids = []
+        slide_targets = {}
+        slide_roots = {}
+        jumps = {}
+        canvas = (SLIDE_W, SLIDE_H)
         for part in sorted(names):
             if part.endswith(".xml") or part.endswith(".rels"):
                 raw = zf.read(part)
                 try:
-                    ET.fromstring(raw)
+                    root = ET.fromstring(raw)
                 except ET.ParseError as exc:
                     errors.append({"code": "MALFORMED_XML", "message": f"{part}: {exc}"})
+                    continue
+                if root.tag == f"{{{NS_P}}}sld":
+                    slide_roots[part] = root
+                if part == "ppt/presentation.xml":
+                    try:
+                        canvas = _canvas(root)
+                    except ValueError:
+                        canvas = (0, 0)
+                    if min(canvas) <= 0:
+                        errors.append({"code": "INVALID_SLIDE_SIZE", "message": "Invalid p:sldSz dimensions."})
+                    slide_ids = [
+                        item.get(f"{{{NS_R}}}id") for item in root.findall(f"{{{NS_P}}}sldIdLst/{{{NS_P}}}sldId")
+                    ]
+                if part.endswith(".rels"):
+                    base = posixpath.dirname(posixpath.dirname(part))
+                    for rel in root.findall(f"{{{NS_REL}}}Relationship"):
+                        if rel.get("TargetMode") == "External":
+                            continue
+                        target = unquote(rel.get("Target", "").split("#", 1)[0])
+                        resolved = posixpath.normpath(posixpath.join(base, target)).lstrip("/")
+                        if resolved not in names:
+                            errors.append({"code": "MISSING_RELATIONSHIP_TARGET", "message": f"{part}: {target}"})
+                        if (
+                            part == "ppt/_rels/presentation.xml.rels"
+                            and rel.get("Id")
+                            and rel.get("Type") == f"{NS_R}/slide"
+                        ):
+                            slide_targets[rel.get("Id")] = resolved
+                        elif part.startswith("ppt/slides/_rels/") and rel.get("Type") == f"{NS_R}/slide":
+                            source = posixpath.join(base, posixpath.basename(part)[:-5])
+                            jumps[source, rel.get("Id")] = resolved
                 if part.startswith("ppt/slides/slide") and part.endswith(".xml"):
                     txt = raw.decode("utf-8", errors="ignore")
                     hyperlink_count += txt.count("ppaction://hlinksldjump")
-                    superscript_count += txt.count('baseline="30000"')
                     if "<a14:m" in txt or 'Requires="a14"' in txt:
                         errors.append(
                             {
@@ -1512,9 +1498,24 @@ def audit_pptx_file(pptx_path: Path) -> Dict[str, Any]:
                             }
                         )
 
-        layout_parts = sorted(n for n in names if n.startswith("ppt/slideLayouts/slideLayout") and n.endswith(".xml"))
+        layout_parts = sorted(
+            n for n in names if n.startswith("ppt/slideLayouts/slideLayout") and n.endswith(".xml")
+        )
         slide_parts = sorted(n for n in names if n.startswith("ppt/slides/slide") and n.endswith(".xml"))
 
+        if not slide_ids:
+            errors.append({"code": "NO_SLIDES", "message": "Presentation has no slide IDs."})
+        for page, rid in enumerate(slide_ids, 1):
+            if slide_targets.get(rid) not in slide_roots:
+                errors.append(
+                    {"code": "UNRESOLVED_SLIDE_ID", "message": f"Invalid presentation slide reference: {rid}"}
+                )
+            elif min(canvas) > 0:
+                warnings.extend(_picture_warnings(slide_roots[slide_targets[rid]], page, canvas))
+
+        ordered = [(slide_targets[rid], slide_roots[slide_targets[rid]]) for rid in slide_ids
+                   if slide_targets.get(rid) in slide_roots]
+        superscript_count = _audit_citations(ordered, jumps, warnings)
         if not layout_parts:
             errors.append({"code": "NO_SLIDE_LAYOUTS", "message": "Presentation has no slide layouts defined."})
 
@@ -1563,8 +1564,9 @@ def embed_png_into_slide(
     height_cm: Optional[float] = 1.6,
     width_cm: Optional[float] = None,
     name: str = "Equation",
+    svg_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Embed a transparent high-DPI PNG (e.g. MathJax equation) into an existing PPTX slide preserving aspect ratio."""
+    """Place an optional vector master and PNG fallback in one locked-aspect picture."""
     import re as _re
 
     if not pptx_path.is_file():
@@ -1584,31 +1586,53 @@ def embed_png_into_slide(
         cy = int(round(h_cm * EMU_PER_CM))
         cx = int(round(cy * px_w / px_h))
 
-    x_emu = int(round((SLIDE_W - cx) / 2)) if x_cm is None else int(round(x_cm * EMU_PER_CM))
-    y_emu = int(round(y_cm * EMU_PER_CM))
-
-    slide_part = f"ppt/slides/slide{slide_num}.xml"
-    rels_part = f"ppt/slides/_rels/slide{slide_num}.xml.rels"
-
     with zipfile.ZipFile(pptx_path, "r") as zin:
         entries = {info.filename: zin.read(info.filename) for info in zin.infolist()}
 
-    if slide_part not in entries:
-        raise ValueError(f"Slide {slide_num} does not exist in {pptx_path.name}.")
+    presentation = ET.fromstring(entries["ppt/presentation.xml"])
+    canvas = _canvas(presentation)
+    x_emu = round((canvas[0] - cx) / 2) if x_cm is None else round(x_cm * EMU_PER_CM)
+    y_emu = round(y_cm * EMU_PER_CM)
+    if not _fits(canvas, x_emu, y_emu, cx, cy):
+        raise ValueError(f"Slide {slide_num}: {name} must have positive dimensions and fit inside "
+                         f"the {canvas[0]/EMU_PER_CM:.2f} × {canvas[1]/EMU_PER_CM:.2f} cm canvas.")
 
-    # Ensure [Content_Types].xml declares png default
+    # PowerPoint retains part names when the user changes presentation order.
+    order = presentation.findall(f"{{{NS_P}}}sldIdLst/{{{NS_P}}}sldId")
+    if not 1 <= slide_num <= len(order):
+        raise ValueError(f"Slide {slide_num} does not exist in {pptx_path.name}.")
+    rid = order[slide_num - 1].get(f"{{{NS_R}}}id")
+    rels = ET.fromstring(entries["ppt/_rels/presentation.xml.rels"])
+    target = next((r.get("Target") for r in rels if r.get("Id") == rid
+                   and r.get("Type") == f"{NS_R}/slide" and r.get("TargetMode") != "External"), None)
+    slide_part = posixpath.normpath(posixpath.join("ppt", unquote(target or ""))).lstrip("/")
+    if slide_part not in entries or posixpath.dirname(slide_part) != "ppt/slides":
+        raise ValueError(f"Cannot resolve slide {slide_num} in {pptx_path.name}.")
+    rels_part = f"ppt/slides/_rels/{posixpath.basename(slide_part)}.rels"
+
+    # A single DrawingML picture must have the same aspect ratio in both renderers.
+    svg_bytes = svg_path.read_bytes() if svg_path else None
+    if svg_bytes is not None:
+        svg = ET.fromstring(svg_bytes)
+        box = svg.get("viewBox", "").replace(",", " ").split()
+        if svg.tag != "{http://www.w3.org/2000/svg}svg" or len(box) != 4:
+            raise ValueError("Expected an SVG with a viewBox.")
+        _, _, w, h = map(float, box)
+        if not (w > 0 and h > 0 and abs((w / h) / (px_w / px_h) - 1) < 0.01):
+            raise ValueError("SVG and fallback PNG aspect ratios differ.")
+
     ct_text = entries["[Content_Types].xml"].decode("utf-8")
-    if 'Extension="png"' not in ct_text:
-        ct_text = ct_text.replace(
-            '<Default Extension="xml" ContentType="application/xml"/>',
-            '<Default Extension="xml" ContentType="application/xml"/>\n  <Default Extension="png" ContentType="image/png"/>',
-            1,
-        )
-        entries["[Content_Types].xml"] = ct_text.encode("utf-8")
+    formats = {"png": "image/png"}
+    if svg_bytes is not None:
+        formats["svg"] = "image/svg+xml"
+    for ext, mime in formats.items():
+        if f'Extension="{ext}"' not in ct_text:
+            ct_text = ct_text.replace("</Types>", f'<Default Extension="{ext}" ContentType="{mime}"/></Types>')
+    entries["[Content_Types].xml"] = ct_text.encode("utf-8")
 
     # Choose unique media filename
     media_idx = 1
-    while f"ppt/media/eq_{media_idx}.png" in entries:
+    while any(f"ppt/media/eq_{media_idx}.{ext}" in entries for ext in formats):
         media_idx += 1
     media_part = f"ppt/media/eq_{media_idx}.png"
     entries[media_part] = png_bytes
@@ -1625,6 +1649,17 @@ def embed_png_into_slide(
         f'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" '
         f'Target="../media/eq_{media_idx}.png"/>\n'
     )
+    vector = ""
+    if svg_bytes is not None:
+        svg_rid = f"rId{max(existing_rids, default=0) + 2}"
+        entries[f"ppt/media/eq_{media_idx}.svg"] = svg_bytes
+        new_rel += (f'<Relationship Id="{svg_rid}" Type="{NS_R}/image" '
+                    f'Target="../media/eq_{media_idx}.svg"/>\n')
+        vector = (
+            '<a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}">'
+            '<asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" '
+            f'r:embed="{svg_rid}"/></a:ext></a:extLst>'
+        )
     rels_text = rels_text.replace("</Relationships>", new_rel + "</Relationships>", 1)
     entries[rels_part] = rels_text.encode("utf-8")
 
@@ -1635,9 +1670,9 @@ def embed_png_into_slide(
 
     pic_xml = (
         f'<p:pic>'
-        f'<p:nvPicPr><p:cNvPr id="{next_sp_id}" name="{_x(name)}"/>'
+        f'<p:nvPicPr><p:cNvPr id="{next_sp_id}" name="{_x(name)}" descr="{_x(name)}"/>'
         f'<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>'
-        f'<p:blipFill><a:blip r:embed="{next_rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+        f'<p:blipFill><a:blip r:embed="{next_rid}">{vector}</a:blip><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
         f'<p:spPr><a:xfrm><a:off x="{x_emu}" y="{y_emu}"/><a:ext cx="{cx}" cy="{cy}"/></a:xfrm>'
         f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
         f'</p:pic>'
@@ -1667,19 +1702,25 @@ def build_parser() -> argparse.ArgumentParser:
 
     init_p = sub.add_parser("init", help="Generate a customized SHTU Slide Master .pptx template.")
     init_p.add_argument("output_file", help="Output .pptx file path.")
-    init_p.add_argument("--title", default="上海科技大学学术汇报标题", help="Presentation main title.")
-    init_p.add_argument("--short-title", default="SHTU Academic Talk", help="Short title in footer center.")
-    init_p.add_argument("--subtitle", default="副标题或研究方向简述", help="Optional subtitle on cover.")
-    init_p.add_argument("--author", default="Author Name", help="Author name in footer left and cover.")
-    init_p.add_argument("--email", default="name@shanghaitech.edu.cn", help="Author email on cover.")
+    init_p.add_argument("--title", default="学术汇报", help="Presentation main title.")
+    init_p.add_argument("--short-title", default="", help="Short title in footer center.")
+    init_p.add_argument("--subtitle", default="", help="Optional subtitle on cover.")
+    init_p.add_argument("--author", default="", help="Author name in footer left and cover.")
+    init_p.add_argument("--email", default="", help="Author email on cover.")
     init_p.add_argument("--institute", default="ShanghaiTech University", help="Institute name in footer right.")
     init_p.add_argument("--date", default="", help="Custom cover date string.")
     init_p.add_argument(
         "--sections",
-        default="研究背景与科学问题,研究现状与技术路线,研究内容与实验,工作计划与总结",
+        default=",".join(DEFAULT_SECTIONS),
         help="Comma-separated top-bar section names (evenly divided across header).",
     )
+    init_p.add_argument("--toc", action="store_true", help="Include a numbered table of contents.")
+    init_p.add_argument("--topic", action="append", help="One subtitle per section, in order. Implies --toc.")
     init_p.set_defaults(func=cmd_init)
+
+    example_p = sub.add_parser("example", help="Build the bundled scheduling example with editable tables and timelines.")
+    example_p.add_argument("output_file", help="Output .pptx file path.")
+    example_p.set_defaults(func=cmd_example)
 
     audit_p = sub.add_parser("audit", help="Validate OOXML integrity and Slide Master structure of a .pptx file.")
     audit_p.add_argument("pptx_file", help="Path to .pptx file.")
@@ -1689,6 +1730,7 @@ def build_parser() -> argparse.ArgumentParser:
     embed_p.add_argument("pptx_file", help="Target .pptx file to update in-place.")
     embed_p.add_argument("--slide", type=int, required=True, help="1-based slide index.")
     embed_p.add_argument("--png", required=True, help="Path to PNG image (e.g. rendered by render_eq.js).")
+    embed_p.add_argument("--svg", help="Matching SVG master with viewBox. PNG remains the fallback.")
     embed_p.add_argument("--x-cm", type=float, default=None, help="Left offset in cm (omit to center horizontally).")
     embed_p.add_argument("--y-cm", type=float, default=9.0, help="Top offset in cm (16:9 slide height is 19.05 cm).")
     embed_p.add_argument("--height-cm", type=float, default=1.6, help="Target height in cm (width auto-computed).")
@@ -1711,7 +1753,15 @@ def cmd_init(args: argparse.Namespace) -> int:
         institute=args.institute,
         date_str=args.date,
         sections=sections,
+        toc=args.toc,
+        topics=args.topic,
     )
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_example(args: argparse.Namespace) -> int:
+    res = create_shtu_pptx(Path(args.output_file), example=True)
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0
 
@@ -1733,6 +1783,7 @@ def cmd_embed_png(args: argparse.Namespace) -> int:
             height_cm=args.height_cm,
             width_cm=args.width_cm,
             name=args.name,
+            svg_path=Path(args.svg) if args.svg else None,
         )
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return 0
@@ -1744,7 +1795,10 @@ def cmd_embed_png(args: argparse.Namespace) -> int:
 def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    return int(args.func(args))
+    try:
+        return int(args.func(args))
+    except ValueError as exc:
+        parser.error(str(exc))
 
 
 if __name__ == "__main__":

@@ -5,8 +5,15 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 from typing import Dict, Optional
+
+if __package__:
+    from .test_slides_regression import valid_pdf
+else:
+    from test_slides_regression import valid_pdf
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -73,6 +80,10 @@ class ShtuSlidesSkillTest(unittest.TestCase):
         self.assertIn(r"\usepackage[UTF8]{ctex}", tex_zh)
         self.assertIn(r"\setTitle[MAS 安全研究]{多智能体系统安全研究}", tex_zh)
         self.assertIn(r"\setInstituteName{ShanghaiTech University}", tex_zh)
+        projected = "\n".join(line for line in tex_zh.splitlines() if not line.lstrip().startswith("%"))
+        self.assertNotIn("在此填写", projected)
+        self.assertNotIn("核心背景要点", projected)
+        self.assertNotIn(r"\begin{equation}", projected)
 
         sty_text = (zh_dir / "shanghaitech.sty").read_text(encoding="utf-8")
         self.assertIn("linkcolor=.", sty_text)
@@ -108,9 +119,296 @@ class ShtuSlidesSkillTest(unittest.TestCase):
         tex_en = (en_dir / "main.tex").read_text(encoding="utf-8")
         self.assertIn(r"\documentclass[aspectratio=43]{beamer}", tex_en)
         self.assertNotIn("ctex", tex_en)
+        self.assertNotRegex(tex_en, r"[\u4e00-\u9fff]")
+        self.assertNotIn("your-name@", tex_en)
+        self.assertNotIn("&", tex_en)
 
         audit_en = run_py(SLIDES_SCRIPT, "audit", str(en_dir / "main.tex"), cwd=self.root)
         self.assertEqual(audit_en.returncode, 0, audit_en.stdout)
+
+    def test_pptx_outline_keeps_authoring_prompts_and_demo_out_of_the_slides(self):
+        deck = self.root / "outline.pptx"
+        result = run_py(PPTX_SCRIPT, "init", str(deck), "--title", "A & B",
+                        "--sections", "输入条件,输出差异", cwd=self.root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["slide_count"], 3)
+        with zipfile.ZipFile(deck) as pkg:
+            slides = [ET.fromstring(pkg.read(f"ppt/slides/slide{i}.xml")) for i in range(1, 4)]
+            cover = [t.text for t in slides[0].iterfind(".//{*}t")]
+            self.assertEqual(cover[:2], ["A & B", "ShanghaiTech University"])
+            self.assertEqual(len(cover), 3)  # title, institute, date
+            for slide, heading in zip(slides[1:], ["输入条件", "输出差异"]):
+                self.assertEqual([t.text for t in slide.iterfind(".//{*}t")],
+                                 ["输入条件", "输出差异", heading])
+                self.assertIsNotNone(slide.find(".//{*}ph[@type='body']"))
+
+    def test_example_rebuild_matches_asset_and_timeline_data(self):
+        deck = self.root / "example.pptx"
+        result = run_py(PPTX_SCRIPT, "example", str(deck), cwd=self.root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with zipfile.ZipFile(deck) as pkg, zipfile.ZipFile(PPTX_ASSET) as asset:
+            self.assertEqual(set(pkg.namelist()), set(asset.namelist()))
+            for name in pkg.namelist():
+                self.assertEqual(pkg.read(name), asset.read(name), name)
+            slides = {n: ET.fromstring(pkg.read(f"ppt/slides/slide{n}.xml")) for n in range(1, 12)}
+            self.assertEqual([n for n, root in slides.items() if root.find(".//{*}tbl") is not None], [5])
+            expected = ["单核调度模型", "响应时间与周转时间", "调度策略", "作业执行时序",
+                        "时间片长度与调度时延", "三种策略的时延对比", "参考文献", "感谢聆听", "时间片轮转算法"]
+            for n, title in enumerate(expected, 3):
+                self.assertEqual(slides[n].find(".//{*}ph[@type='title']/../../../{*}txBody//{*}t").text, title)
+            figures = PPTX_ASSET.parent / "figures"
+            traces = json.loads((figures / "schedules.json").read_text())
+            pages = {3: ["model"], 4: ["metrics", "events"], 6: ["timeline"],
+                     7: ["quantum"], 8: ["outcomes"]}
+            for page, stems in pages.items():
+                rels = ET.fromstring(pkg.read(f"ppt/slides/_rels/slide{page}.xml.rels"))
+                targets = {rel.get("Id"): rel.get("Target") for rel in rels}
+                pics = slides[page].findall(".//{*}pic")
+                self.assertEqual(len(pics), len(stems))
+                for stem, pic in zip(stems, pics):
+                    for tag, suffix in [("blip", ".png"), ("svgBlip", ".svg")]:
+                        rel_id = pic.find(f".//{{*}}{tag}").get(
+                            "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed")
+                        path = targets[rel_id].replace("../", "ppt/")
+                        self.assertEqual(pkg.read(path), (figures / (stem + suffix)).read_bytes())
+                    svg = ET.fromstring(pkg.read(path))
+                    self.assertIsNotNone(svg.find(".//{*}path"))
+                    self.assertIsNone(svg.find(".//{*}image"))
+                    if stem == "metrics":
+                        continue
+                    data = json.loads(svg.find(".//{*}description").text)
+                    self.assertEqual(data.get("traces", data), traces)
+                    if stem == "outcomes":
+                        for policy, sequence in traces.items():
+                            self.assertEqual(sorted(sequence), sorted("AAAAAABBC"))
+                            response = sum(sequence.index(job) for job in "ABC") / 3
+                            turnaround = sum(sequence.rindex(job) + 1 for job in "ABC") / 3
+                            self.assertEqual(data["means"][policy], [response, turnaround])
+                    if stem == "quantum":
+                        self.assertEqual(data["means"]["1"], [1, 17/3])
+                        self.assertEqual(data["means"]["5"], [4, 8])
+                        self.assertEqual(data["means"]["6"], [14/3, 23/3])
+
+    def test_toc_uses_supplied_topics_and_keeps_every_section(self):
+        deck = self.root / "topics.pptx"
+        args = ["init", str(deck), "--sections", "输入,输出", "--topic", "A & B"]
+        self.assertNotEqual(run_py(PPTX_SCRIPT, *args, cwd=self.root).returncode, 0)
+        self.assertFalse(deck.exists())
+        result = run_py(PPTX_SCRIPT, *args, "--topic", "时间 · 大小", cwd=self.root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["slide_count"], 4)
+        with zipfile.ZipFile(deck) as pkg:
+            toc = ET.fromstring(pkg.read("ppt/slides/slide2.xml"))
+            labels = [t.text.strip() for t in toc.findall(".//{*}t")]
+            self.assertEqual(labels, ["目录", "■", "1.  输入", "▶", "A & B",
+                                      "■", "2.  输出", "▶", "时间 · 大小"])
+
+    def test_citations_link_to_numbered_references_and_callouts_are_selective(self):
+        with zipfile.ZipFile(PPTX_ASSET) as pkg:
+            def slide(n):
+                return ET.fromstring(pkg.read(f"ppt/slides/slide{n}.xml"))
+
+            columns = slide(9).findall(".//{*}sp")
+            references = [[t.text for t in sp.findall(".//{*}t") if t.text.startswith("[")]
+                          for sp in columns]
+            self.assertEqual([[t[:3] for t in col] for col in references if col],
+                             [["[1]", "[2]", "[3]", "[4]"]])
+            cited = set()
+            for page in (4, 5, 11):
+                rels = ET.fromstring(pkg.read(f"ppt/slides/_rels/slide{page}.xml.rels"))
+                targets = {r.get("Id"): r.get("Target") for r in rels}
+                for run in slide(page).findall(".//{*}r"):
+                    if run.find("{*}rPr").get("baseline") != "30000":
+                        continue
+                    link = run.find(".//{*}hlinkClick")
+                    rid = link.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
+                    self.assertEqual(targets[rid], "slide9.xml")
+                    cited.update(run.find("{*}t").text.strip(" []").split(","))
+            self.assertEqual(cited, {"1", "2", "3", "4"})
+            for page in (6, 7):
+                colors = {node.get("val") for node in slide(page).findall(".//{*}srgbClr")}
+                self.assertTrue({"CBD5E1", "FDF2F2", "D8A0A2"} <= colors)
+            self.assertNotIn(b"FDF2F2", pkg.read("ppt/slides/slide3.xml"))
+
+    def test_reference_layout_fits_dense_and_overlong_bibliographies(self):
+        from runpy import run_path
+
+        references = run_path(str(PPTX_SCRIPT))["_references"]
+        dense = ["Scheduling in modern operating systems"] * 24
+        pages = references(dense)
+        self.assertEqual([layout for layout, _ in pages], [5])
+        self.assertLess(pages[0][1].index("[12]"), pages[0][1].index("References 2"))
+        self.assertGreater(pages[0][1].index("[13]"), pages[0][1].index("References 2"))
+
+        pages = references(dense * 3)
+        self.assertGreater(len(pages), 1)
+        self.assertIn("[72]", pages[-1][1])
+
+        pages = references(["计算机系统的进程调度" * 200])
+        self.assertGreater(len(pages), 1)
+        self.assertTrue(all(layout == 4 for layout, _ in pages))
+        self.assertEqual(sum(content.count("[1]") for _, content in pages), 1)
+
+    def test_authoring_guide_builds_native_content_and_vector_figures(self):
+        skill = PPTX_SCRIPT.parents[1]
+        docs = (skill / "references/authoring.md").read_text(encoding="utf-8")
+        script = self.root / "guide.py"
+        example = docs.split("```python\n", 1)[1].split("```", 1)[0]
+        script.write_text(example.replace('Path("skills/shtu-slides")', f"Path({str(skill)!r})"))
+        result = run_py(script, cwd=self.root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with zipfile.ZipFile(self.root / "talk.pptx") as pkg:
+            def slide(n):
+                return ET.fromstring(pkg.read(f"ppt/slides/slide{n}.xml"))
+            self.assertEqual(len(slide(2).findall(".//{*}pic")), 0)
+            self.assertIn("作业与队列", "".join(slide(3).itertext()))
+            for n, area in [(3, (457200, 1143000, 6858000, 5090000)),
+                            (4, (457200, 1600000, 11277600, 3650000))]:
+                pic = slide(n).find(".//{*}pic")
+                self.assertIsNotNone(pic.find(".//{*}svgBlip"))
+                off = pic.find(".//{*}xfrm/{*}off")
+                ext = pic.find(".//{*}xfrm/{*}ext")
+                for axis, origin, size in zip(("x", "y"), area[:2], area[2:]):
+                    left, width = int(off.get(axis)), int(ext.get("c" + axis))
+                    self.assertGreaterEqual(left, origin)
+                    self.assertLessEqual(left + width, origin + size + 1)
+                    self.assertAlmostEqual(left + width / 2, origin + size / 2, delta=1)
+            self.assertEqual(len(slide(5).findall(".//{*}tbl/{*}tr")), 4)
+
+    def test_authored_pages_after_paged_outline_and_failed_rebuild(self):
+        import runpy
+        api = runpy.run_path(str(PPTX_SCRIPT))
+        deck = self.root / "draft.pptx"
+        create, page, figure = (api[k] for k in ("create_shtu_pptx", "Page", "Figure"))
+        art = PPTX_ASSET.parent / "figures"
+        plot = figure(art / "timeline.png", "Trajectory", art / "timeline.svg")
+        headings = list("abcdef")
+        create(deck, sections=headings, topics=headings, pages=[page("Time", 5, 8, (plot,))])
+        original = deck.read_bytes()
+        with zipfile.ZipFile(deck) as pkg:
+            self.assertNotIn(b"Trajectory", pkg.read("ppt/slides/slide3.xml"))
+            self.assertIn(b"Trajectory", pkg.read("ppt/slides/slide4.xml"))
+        for item in [page("Blank", 0), page("Wrong chapter", 8, 3), page("Too many", 0, 4, ("A", "B")),
+                     page("Mismatch", 0, 8, (plot._replace(svg=art / "model.svg"),)),
+                     page("Bad XML", 0, content_xml="<p:sp>")]:
+            with self.subTest(item=item.title), self.assertRaises(ValueError):
+                create(deck, sections=headings, pages=[item])
+            self.assertEqual(deck.read_bytes(), original)
+        for rows in [[["A"]], [["A", "B"]] * 22]:
+            with self.assertRaises(ValueError):
+                api["comparison_table"](["X", "Y"], rows, [1, 1])
+
+    def test_no_template_or_images_needed_for_authored_citations(self):
+        import runpy
+        standalone = self.root / "scripts" / PPTX_SCRIPT.name
+        standalone.parent.mkdir()
+        standalone.write_bytes(PPTX_SCRIPT.read_bytes())
+        api = runpy.run_path(str(standalone))
+        deck = self.root / "observations.pptx"
+        page = api["Page"]
+        create = api["create_shtu_pptx"]
+        pages = [
+            page("样本", 0, 6, content_xml=api["figure_notes"]("原始观测", [
+                ("地点", "A & B[@field]。"), ("数据", "版本二[@data]。")])),
+            page("分层", 1, 4, ("同一批记录[@field]。",)),
+        ]
+        sources = {"data": "数据集", "field": "原始论文", "unused": "未引用"}
+        result = create(deck, sections=["数据", "分层"], topics=["地点", "组别"],
+                        pages=pages, references=sources)
+        self.assertEqual(result["slide_count"], 5)
+        report = api["audit_pptx_file"](deck)
+        self.assertEqual(report["warnings"], [])
+        self.assertEqual(report["superscript_citation_count"], 3)
+        with zipfile.ZipFile(deck) as pkg:
+            def labels(n):
+                return [a.text.strip() for a in ET.fromstring(pkg.read(f"ppt/slides/slide{n}.xml"))
+                        .iterfind(".//{*}t") if a.text]
+            self.assertEqual(labels(1), ["学术汇报", "ShanghaiTech University"])
+            self.assertIn("A & B", labels(3))
+            self.assertIn("[1]", labels(4))
+            self.assertEqual(labels(5), ["参考文献", "[1]  原始论文", "[2]  数据集"])
+        before = deck.read_bytes()
+        with self.assertRaisesRegex(ValueError, "field"):
+            create(deck, pages=pages, references={"data": "数据集"})
+        self.assertEqual(deck.read_bytes(), before)
+
+    def test_reference_pagination_preserves_figure_positions_and_link_targets(self):
+        import runpy
+        api = runpy.run_path(str(PPTX_SCRIPT))
+        page, figure = api["Page"], api["Figure"]
+        deck = self.root / "paged-cites.pptx"
+        plot = figure(PPTX_ASSET.parent / "figures" / "model.png", "TestFigure")
+        sources = {f"p{i}": f"Study {i}. " + "测量与验证" * 15 for i in range(30)}
+        pages = [page("图件", 0, 6, (plot, "依据[@p0]"))]
+        pages.extend(page(f"报告 {i}", 0, 4, (f"数据[@p{i}]",)) for i in range(1, 30))
+        api["create_shtu_pptx"](deck, sections=list("ABCDEF"), topics=list("abcdef"),
+                                pages=pages, references=sources)
+        audit = api["audit_pptx_file"](deck)
+        self.assertEqual(audit["warnings"], [])
+        self.assertGreater(audit["slide_count"], 34)
+        with zipfile.ZipFile(deck) as pkg:
+            parts = {name: pkg.read(name) for name in pkg.namelist()}
+        self.assertIn(b"TestFigure", parts["ppt/slides/slide4.xml"])
+        self.assertIn(b"slide34.xml", parts["ppt/slides/_rels/slide4.xml.rels"])
+        self.assertNotIn(b"slide34.xml", parts["ppt/slides/_rels/slide33.xml.rels"])
+        for part, original, replacement, code in [
+            ("ppt/slides/slide4.xml", b"[1]", b"[999]", "MISSING_REFERENCE"),
+            ("ppt/slides/slide4.xml", b'r:id="ref1"', b'r:id="lost"', "CITATION_NO_JUMP"),
+            ("ppt/slides/_rels/slide4.xml.rels", b"slide34.xml", b"slide5.xml", "CITATION_WRONG_PAGE"),
+        ]:
+            with self.subTest(code=code):
+                with zipfile.ZipFile(deck, "w") as pkg:
+                    for name, data in parts.items():
+                        pkg.writestr(name, data.replace(original, replacement) if name == part else data)
+                self.assertIn(code, [w["code"] for w in api["audit_pptx_file"](deck)["warnings"]])
+
+    def test_figures_follow_presentation_order_and_actual_canvas(self):
+        deck = self.root / "reordered.pptx"
+        with zipfile.ZipFile(PPTX_ASSET) as source:
+            parts = {name: source.read(name) for name in source.namelist()}
+
+        def save():
+            with zipfile.ZipFile(deck, "w") as pkg:
+                for name, body in parts.items():
+                    pkg.writestr(name, body)
+
+        pres = "ppt/presentation.xml"
+        parts[pres] = (parts[pres].replace(b'r:id="rId6"', b'r:id="swap"')
+                       .replace(b'r:id="rId7"', b'r:id="rId6"')
+                       .replace(b'r:id="swap"', b'r:id="rId7"')
+                       .replace(b'cx="12192000"', b'cx="10800000"'))
+        save()
+        png = PPTX_ASSET.parent / "figures" / "model.png"
+        args = ("embed-png", str(deck), "--slide", "1", "--png", str(png), "--name", "NewFigure")
+        original = deck.read_bytes()
+        for option, value in [("--width-cm", "31"), ("--height-cm", "0"), ("--y-cm", "18"),
+                              ("--x-cm", "-0.1"), ("--slide", "0")]:
+            self.assertNotEqual(run_py(PPTX_SCRIPT, *args, option, value, cwd=self.root).returncode, 0)
+            self.assertEqual(deck.read_bytes(), original)
+        result = run_py(PPTX_SCRIPT, *args, "--width-cm", "10", cwd=self.root)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(json.loads(result.stdout)["position_emu"]["x"], 3600000)
+        with zipfile.ZipFile(deck) as source:
+            parts = {name: source.read(name) for name in source.namelist()}
+        slide = "ppt/slides/slide2.xml"
+        self.assertNotIn(b"NewFigure", parts["ppt/slides/slide1.xml"])
+        self.assertIn(b"NewFigure", parts[slide])
+        parts[slide] = parts[slide].replace(b'x="3600000"', b'x="-360000"')
+        save()
+        result = run_py(PPTX_SCRIPT, "audit", str(deck), cwd=self.root)
+        self.assertTrue(any(w["code"] == "PICTURE_OUTSIDE_SLIDE" and "Slide 1:" in w["message"]
+                            and "NewFigure" in w["message"] for w in json.loads(result.stdout)["warnings"]))
+
+    def test_mismatched_vector_does_not_replace_pptx(self):
+        deck = self.root / "demo.pptx"
+        deck.write_bytes(PPTX_ASSET.read_bytes())
+        figures = PPTX_ASSET.parent / "figures"
+        result = run_py(PPTX_SCRIPT, "embed-png", str(deck), "--slide", "3",
+                        "--svg", str(figures / "metrics.svg"),
+                        "--png", str(figures / "timeline.png"), cwd=self.root)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("aspect ratios differ", result.stdout)
+        self.assertEqual(PPTX_ASSET.read_bytes(), deck.read_bytes())
 
     def test_audit_catches_missing_fragile_missing_image_unclosed_frame_and_warnings(self) -> None:
         deck = self.root / "broken-deck"
@@ -200,7 +498,8 @@ class ShtuSlidesSkillTest(unittest.TestCase):
             "import sys\n"
             "from pathlib import Path\n"
             "tex = Path(sys.argv[-1])\n"
-            "tex.with_suffix('.pdf').write_bytes(b'%PDF-1.4 mock')\n",
+            "out = Path(next(a.split('=', 1)[1] for a in sys.argv if a.startswith('-output-directory=')))\n"
+            f"(out / tex.with_suffix('.pdf').name).write_bytes({valid_pdf()!r})\n",
             encoding="utf-8",
         )
         mock_tex.chmod(mock_tex.stat().st_mode | stat.S_IEXEC)
@@ -312,8 +611,6 @@ class ShtuSlidesSkillTest(unittest.TestCase):
         self.assertEqual(post_embed_audit.returncode, 0, post_embed_audit.stdout)
 
         # Injecting <a14:m> OMML into a slide must be blocked by audit (WPS blank-formula bug)
-        import zipfile
-
         omml_pptx = self.root / "omml-broken.pptx"
         with zipfile.ZipFile(custom_pptx, "r") as zin, zipfile.ZipFile(omml_pptx, "w") as zout:
             for item in zin.infolist():

@@ -1,0 +1,4 @@
+interface:
+  display_name: "界面与交互设计"
+  short_description: "由设计专员制定人物、视觉或交互方案，依据真实使用路径核对关键状态"
+  default_prompt: "请用 $dev-ui 设计当前页面的交互方案，覆盖正常、等待、空白与失败恢复状态。"

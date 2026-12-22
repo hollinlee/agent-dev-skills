@@ -11,13 +11,10 @@
 
 ## 1. Format rules
 
-- **Vector format only**. Export figures as PDF, EPS, or SVG.
-  Never insert PNG or JPG into a LaTeX paper; they pixelate when
-  the reader zooms in. Raster is the "amateur" tell reviewers
-  notice first.
+- Use vector paths for plots and labels. Preserve native raster evidence such as photographs, scans, and microscopy at acquisition resolution.
 - **PDF is the default**. It travels well across LaTeX distros and
   journals.
-- **Avoid embedded bitmap inside vector**. A PDF generated from
+- **Avoid screenshots of vector plots**. A PDF generated from
   matplotlib with `format='pdf'` is preferable to a PDF that
   wraps a screenshot.
 - **Compatibility**. If the target conference requires EPS, export

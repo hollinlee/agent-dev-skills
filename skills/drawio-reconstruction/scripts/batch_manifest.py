@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import sys
 from pathlib import Path
 
 
@@ -14,21 +15,39 @@ def iter_images(source_dir, recursive):
             yield path
 
 
-def output_pair_available(drawio_path, preview_path, overwrite):
-    return overwrite or (not drawio_path.exists() and not preview_path.exists())
+def path_keys(path):
+    name = str(path.resolve())
+    if sys.platform in ("darwin", "win32"):
+        name = name.casefold()
+    keys = {name}
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        pass
+    else:
+        keys.add((stat.st_dev, stat.st_ino))
+    return keys
 
 
-def unique_output_pair(output_dir, stem, overwrite):
-    candidate = output_dir / f"{stem}.drawio"
-    preview = candidate.with_suffix(".png")
-    if output_pair_available(candidate, preview, overwrite):
-        return candidate, preview
-    index = 2
+def unique_output_paths(output_dir, stem, overwrite, reserved):
+    index = 1
     while True:
-        revised = output_dir / f"{stem}-v{index}.drawio"
-        revised_preview = revised.with_suffix(".png")
-        if output_pair_available(revised, revised_preview, overwrite):
-            return revised, revised_preview
+        suffix = "" if index == 1 else f"-v{index}"
+        paths = tuple(
+            output_dir / f"{stem}{suffix}{extension}"
+            for extension in (".drawio", ".png", ".audit.md")
+        )
+        candidate_keys = set()
+        for path in paths:
+            if path.is_symlink() or (path.exists() and not (overwrite and path.is_file())):
+                break
+            keys = path_keys(path)
+            if not keys.isdisjoint(reserved) or not keys.isdisjoint(candidate_keys):
+                break
+            candidate_keys.update(keys)
+        else:
+            reserved.update(candidate_keys)
+            return paths
         index += 1
 
 
@@ -36,10 +55,12 @@ def make_manifest(source_dir, output_dir, recursive=False, overwrite=False):
     source_dir = source_dir.resolve()
     output_dir = output_dir.resolve()
     entries = []
+    images = list(iter_images(source_dir, recursive))
+    reserved = set().union(*(path_keys(image) for image in images))
 
-    for index, image_path in enumerate(iter_images(source_dir, recursive), start=1):
+    for index, image_path in enumerate(images, start=1):
         stem = image_path.stem
-        drawio_path, preview_path = unique_output_pair(output_dir, stem, overwrite)
+        drawio_path, preview_path, audit_path = unique_output_paths(output_dir, stem, overwrite, reserved)
 
         entries.append(
             {
@@ -48,6 +69,7 @@ def make_manifest(source_dir, output_dir, recursive=False, overwrite=False):
                 "image": str(image_path.resolve()),
                 "drawio": str(drawio_path),
                 "preview": str(preview_path),
+                "audit": str(audit_path),
             }
         )
 
@@ -80,7 +102,7 @@ def main():
     parser.add_argument("source_dir", help="Directory containing reference images")
     parser.add_argument(
         "--output-dir",
-        help="Directory for generated .drawio and .png files (defaults to source_dir)",
+        help="Directory for generated .drawio, .png and .audit.md files (defaults to source_dir)",
     )
     parser.add_argument(
         "--manifest",
@@ -121,6 +143,15 @@ def main():
 
     if args.write:
         manifest_path = Path(args.manifest) if args.manifest else output_dir / "drawio_batch_manifest.json"
+        manifest_keys = path_keys(manifest_path)
+        if any(
+            not manifest_keys.isdisjoint(path_keys(Path(entry[key])))
+            for entry in manifest["entries"]
+            for key in ("image", "drawio", "preview", "audit")
+        ):
+            parser.error("manifest path conflicts with an image or assigned output")
+        if manifest_path.exists() and manifest_path.resolve().name.lower().endswith(".audit.md"):
+            parser.error("manifest path conflicts with an existing audit file")
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
         manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         print(f"wrote: {manifest_path}")

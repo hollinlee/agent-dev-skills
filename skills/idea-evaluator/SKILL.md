@@ -1,15 +1,8 @@
 ---
 name: idea-evaluator
 description: >-
-  科研 Idea 评估与可行性打分（评估这个 idea、值不值得做、创新点检查、研究方向对比）：
-  Evaluates a preliminary research idea against a five-dimension framework
-  (Higher, Faster, Stronger, Cheaper, Broader) plus idea-lifecycle and
-  student-capability matching, paradigm-shift probing, and a fatal-flaws
-  audit. Returns a reviewer-style verdict; non-STEM ideas route to
-  substitute frameworks. Use when the user has a draft research idea and
-  asks whether it is worth pursuing, asks to 'evaluate this idea', 'score
-  this idea', 'assess feasibility', 'novelty check', 'is this a good
-  research direction', or before committing to a paper scope.
+  评估研究想法的新颖性、可行性与关键风险，比较选题和可用资源是否匹配。
+  Evaluate a research idea, compare directions, or check novelty, feasibility and fatal flaws before committing to a project.
 license: CC-BY-NC-SA-4.0
 ---
 
@@ -134,8 +127,7 @@ Map the idea onto one of six categories (Application, Foundational
 Theory, Cross-Disciplinary, Frontier Exploration, Data-Intensive,
 Innovative Technique). Match against the user's declared capability
 (effective hours per week, skill depth, theoretical versus applied
-strength). Output a mismatch flag if lifecycle is shorter than the
-user's realistic execution window.
+strength). Flag a timing mismatch only when estimated time to submission exceeds the remaining opportunity window. If either estimate is missing, mark the timing assessment uncertain.
 
 ### Step 4: Five-dimension scoring
 

@@ -1,15 +1,8 @@
 ---
 name: tech-paper-template
 description: >-
-  技术类论文完整逻辑骨架规划（论文骨架、逻辑链梳理、思考模板、方法论大纲与四项自洽检查）：
-  Structures a technical paper's full logical skeleton using a
-  thinking-template table (research background, limitations, key idea
-  or goal, challenges, methodology modules, contributions), positions
-  the paper as Technique or New Problem/Setting, and runs a four-point
-  self-consistency check. Use when the user is brainstorming a paper,
-  discussing progress with an advisor, or planning the paper before
-  drafting. Also use for 'paper skeleton', 'paper logic chain',
-  'thinking template', 'paper-structure planning'.
+  规划技术论文的逻辑骨架，检查问题、挑战、方法模块和贡献能否相互对应。
+  Plan a technical paper skeleton or thinking template and check the logic linking challenges, methods and contributions.
 license: CC-BY-NC-SA-4.0
 ---
 
@@ -73,7 +66,7 @@ If the user's inputs describe a benchmark, stop and redirect to
 See: references/thinking-template.md for each template cell's content
 contract, what a strong cell looks like, and common failure modes.
 
-Fill the seven cells:
+Fill the six cells:
 
 1. Research background. Scenario, importance, motivation.
 2. Limitations 1 through 3 (2 is acceptable; more than 3 is not).
@@ -175,7 +168,7 @@ If any check fails, mark the skeleton as "needs user attention".
 | Methodology topic sentence | ... |
 | Module A (addresses Challenge 1) | ... |
 | Module B (addresses Challenge 2) | ... |
-| Module C (addresses Challenge 3) | ... |
+| Module C (only if Challenge 3 exists) | ... |
 | Contribution 1 | ... (Section <X>) |
 | Contribution 2 | ... (Section <Y>) |
 | Contribution 3 | ... (Section <Z>) |

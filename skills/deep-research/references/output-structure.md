@@ -111,7 +111,7 @@ RQs so each branch answers part of the question set.
 Internal structure of each branch:
 
 1. One opening sentence placing the branch in the framework.
-2. Thematic prose, comparing works within sentences: consensus, divergence,
+2. Thematic prose, comparing works within sentences when comparable evidence exists: consensus, divergence,
    and the conditions that explain divergence.
 3. A comparison table when three or more works are comparable (columns are
    dimensions; missing values read "not reported"; caption states the
@@ -154,8 +154,7 @@ Strictly uniform format, numbered in order of first appearance:
 [2] Author1, Author2, "Title," arXiv:XXXX.XXXXX, Year.
 ```
 
-More than three authors: et al. Titles in quotes. No URLs, no DOIs. No
-unverified entries.
+More than three authors: et al. Titles in quotes. For online research, include a verified DOI or original-source link in the form requested by the user or venue. Check metadata and claim support separately.
 
 ## 12. Formatting discipline
 

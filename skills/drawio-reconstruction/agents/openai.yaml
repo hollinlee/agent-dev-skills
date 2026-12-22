@@ -1,4 +1,4 @@
 interface:
-  display_name: "Draw.io Reconstruction"
-  short_description: "Rebuild images as editable Draw.io with visual audits"
-  default_prompt: "Use $drawio-reconstruction to rebuild the provided diagram image or image folder as editable Draw.io files with PNG previews and visual-fidelity audits."
+  display_name: "可编辑图表重建"
+  short_description: "将参考图或一批图片重建为可编辑的 Draw.io 图表，导出预览并核对视觉差异"
+  default_prompt: "请用 $drawio-reconstruction 把这张参考图还原为可编辑的 .drawio 文件，导出 PNG 并逐项检查差异。"

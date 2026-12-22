@@ -1,34 +1,22 @@
 ---
+contract_version: 2
 task_id: "<task-id>"
 title: "<short human-readable title>"
-status: "draft"
-allowed_files:
-  - "src/example/feature.ts"
-must_reuse:
-  - "src/styles/tokens.css#--color-primary"
-  - "src/config/appConfig.ts#featureFlags"
-cleanup_targets:
-  - "file:src/example/legacyFeature.ts"
-  - "symbol:src/example/helpers.ts::deprecatedFormatHelper"
-fast_checks:
-  - "npm run typecheck"
+status: draft
+allowed_files: []
+must_reuse: []
+cleanup_targets: []
+acceptance: []
+fast_checks: []
 ---
 
-# 变更方案：<Title>
+# <Title>
 
-## 1. 目标与外部行为变化
-- **当前行为**：...
-- **目标行为**：...
-- **用户可感知变化**：...
+## 目标与边界
+从调用方或用户视角写出完成后的行为、必须保持的不变量和明确排除项。
 
-## 2. 单一真相源复用（防硬编码与防重复造轮子）
-- **样式 Token / `DESIGN.md` 对齐**：...
-- **全局配置中心**：...
-- **复用的公共组件 / 工具函数**：...
+## 证据与取舍
+引用可复现的现状、失败样例或基线。说明哪个实验能区分候选方案，哪些结果会推翻当前选择。
 
-## 3. 废弃逻辑与死代码清理清单
-- 说明本次改动替代了哪些旧代码、废弃样式或无用导出（须与上方 YAML 中的 `cleanup_targets` 一一对应）。
-
-## 4. 关键设计权衡与明确边界（Out of Scope）
-- **核心权衡**：...
-- **本次不做（Out of Scope）**：...
+## 实施与验证
+按能单独验证的变化拆分。将每条 acceptance 对应到输入、检查方法和预期结果，写明哪些旧路径可安全移除。

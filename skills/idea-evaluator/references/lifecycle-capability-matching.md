@@ -111,8 +111,7 @@ Given a proposed idea and a capability profile:
 
 ### Detection flags
 
-- **Lifecycle-short mismatch**: realistic execution exceeds 1.3x the
-  lifecycle midpoint. High risk.
+- **Lifecycle-short mismatch**: realistic execution exceeds the remaining opportunity window. When the estimates overlap, report the uncertainty.
 - **Capability-depth mismatch**: the category demands a skill at level
   4 or 5 that the student rates at 2 or below. Medium-to-high risk.
 - **Infrastructure mismatch**: the category requires GPU or data

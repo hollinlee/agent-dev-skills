@@ -1,0 +1,4 @@
+interface:
+  display_name: "论文引言起草"
+  short_description: "按研究动机、已有局限和实际贡献起草或重构技术论文引言，核验相关引用"
+  default_prompt: "请用 $intro-drafter 根据给定材料起草论文引言，区分已有结果和仍待验证的主张。"

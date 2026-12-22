@@ -1,0 +1,4 @@
+interface:
+  display_name: "视觉设计基础"
+  short_description: "用阅读顺序、间距和对齐组织网页、科研图与演示文稿，按成品复核"
+  default_prompt: "请用 $design-foundations 检查这份设计的视觉层级，调整排版并对照实际渲染结果。"

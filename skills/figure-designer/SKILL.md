@@ -1,15 +1,8 @@
 ---
 name: figure-designer
 description: >-
-  科研论文核心配图设计顾问与视觉审计（画 Figure 1 动机图、方法总览图、实验结果图、图表选型与配色质检）：
-  Advises on the design of the three core figures in a technical paper:
-  the Motivated Example (Figure 1), the Solution Overview
-  (Methodology), and the Experimental Results figures. Recommends the
-  right design paradigm, layout, labelling, and tool for each figure
-  type, then runs a quality-control audit. Use when the user asks to
-  'design a figure', 'draw Figure 1', 'plot experiment results',
-  'choose the right chart type', 'which figure tool to use', or
-  'figure looks unprofessional'.
+  为动机图、方法总览图和实验结果图选择图形与布局，检查可读性和表达准确性。
+  Design or critique paper figures, Figure 1, method diagrams and result charts. Choose visual encodings and layouts.
 license: CC-BY-NC-SA-4.0
 ---
 
@@ -56,6 +49,8 @@ self-contained caption, honest axis ranges).
   paper figures. Use `shtu-slides`.
 
 ## Core procedure
+
+For composition or visual review, read the sibling [design foundations](../design-foundations/SKILL.md) and follow its paper-figure branch. Establish the intended comparison, final column width and annotation targets before sketching. At export, check the scaled result in grayscale and trace each leader to its actual mark. Preserve scientific meaning and the venue's requirements. Standalone installations can use the local design rules below.
 
 ### Step 1: Figure-type identification
 
@@ -115,7 +110,7 @@ See: references/design-rules.md for the full universal rule set.
 
 Verify every proposed or existing figure against:
 
-- Vector format (PDF, EPS, SVG) for export.
+- Export plots and labels as vectors. Preserve native raster evidence (e.g. microscopy) at its original resolution.
 - Font size at least 8pt post-scaling.
 - Small canvas (not large canvas with small fonts).
 - Colour-blind-safe palette; no colour-only encoding.
@@ -197,7 +192,7 @@ items they must confirm before submission.
 - Reason: <rationale>
 
 ### 6. Universal rule audit
-- [ ] Vector format: <pass or fail>
+- [ ] Format appropriate to source data: <pass or fail>
 - [ ] Font size: <pass or fail>
 - [ ] Colour-blind safe: <pass or fail>
 - [ ] Self-contained caption: <pass or fail>

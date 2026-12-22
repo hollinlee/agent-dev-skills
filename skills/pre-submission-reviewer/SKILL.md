@@ -33,7 +33,7 @@ The output is not a rewrite. It is a prioritised list of findings
 with severity tags; the author decides which to fix. CRITICAL items
 should block submission until addressed. *(When running in `agent-dev-skills`
 and fresh-context independent review is desired, this review can be dispatched
-via `dev-delegate --role review` using the read-only `astra` worker.)*
+via `dev-delegate --role review` using a configured read-only worker.)*
 
 ## When to use this skill
 

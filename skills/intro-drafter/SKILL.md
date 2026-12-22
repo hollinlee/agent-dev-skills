@@ -1,14 +1,8 @@
 ---
 name: intro-drafter
 description: >-
-  技术论文 Introduction 正文起草（写 Intro、六段式逻辑链、真实引用核验、可选大纲模式）：
-  Drafts the Introduction prose for a technical paper, guided internally by
-  a six-paragraph flowchart: background and running example, existing
-  limitations, problem essence and goal, key challenges, solution overview,
-  contributions. Positions the paper as Technique or New Problem/Setting,
-  aligns contributions with challenges, and weaves verified citations.
-  Outputs flowing prose by default, or an outline on request. Use when the
-  user asks to draft, outline, or restructure an Introduction.
+  按研究动机、已有局限和实际贡献起草或重构技术论文引言，核验相关引用。
+  Draft, outline or restructure a technical paper Introduction using a six-part argument and verified citations.
 license: CC-BY-NC-SA-4.0
 ---
 
@@ -69,7 +63,7 @@ solution, contributions) is built for STEM and technical papers. If the
 research is non-STEM by method (humanities, social science, economics,
 law), do not force it through this scaffold; hand the task to `paper-writer`,
 whose CER planning covers those paradigms, while all evidence rules still
-apply. The test is the research method: experiments, benchmarks, models, or
+apply. The test is the research method: technical papers presenting experiments, models, or
 algorithms come here; everything else routes to `paper-writer`.
 
 ## Core procedure (STEM)
@@ -139,21 +133,17 @@ Six flowing paragraphs, under these disciplines:
 - **Each paragraph is one block**, roughly 100-250 words, weighted by the
   paper type (see references/paper-types.md).
 - **Citations**: numeric citation-sequence, `[1]`, `[2]`, ... by first
-  appearance. A full six-paragraph Introduction typically weaves **15-25
-  references**: 3-5 in the background, 5-8 in the limitations, 2-4 in each
-  of paragraphs three to five, 0-2 in the contributions. A thin
-  bibliography reads as an opinion piece. Search before writing: three to
-  five retrieval rounds under different keywords build the pool, and the
-  argument is organized around retrieved, verified works. A claim whose
+  appearance. Prioritize support for each substantive claim. Citation density varies with the topic and carries no minimum. Search under alternative keywords while a specific claim needs evidence and retrieval is producing relevant sources. A claim whose
   source cannot be found is rewritten to drop the need, never tagged. The
   prose is followed by a **References** list matching the marks
-  bidirectionally. At three or more citations, run the independent
-  citation-verification ladder defined in `paper-writer` (a fresh-context
-  check of every entry when the environment allows it, with honest
-  degradation and disclosure otherwise).
+  bidirectionally. At three or more citations, use the independent verification ladder in
+  `paper-writer` when available. A delegated writer returns the prose and
+  reference list to the coordinator for independent verification. Without
+  the companion skill, check each entry's metadata and claim support against
+  retrieved sources. Disclose whether an independent reviewer checked the
+  sources, the writer checked them directly, or only supplied material was available.
 - **Numbers and claims**: no invented percentages, speedups, or benchmark
-  numbers. A specific gain appears only if the user reported it; otherwise
-  "improves over prior baselines", with no annotation attached.
+  numbers. A specific gain appears only if the user reported it; without reported results, describe the evaluation goal and leave performance open.
 - **Tense**: past for prior work and observations; present or future for
   the paper's own unvalidated claims ("this paper proposes"). Without
   reported results, never "we achieved" or "we demonstrated".

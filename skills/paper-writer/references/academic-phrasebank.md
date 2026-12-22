@@ -1,5 +1,4 @@
-<!-- Copy. Canonical lives at paper-polish/references/academic-phrasebank.md; edit the canonical,
-     then re-sync. scripts/check_shared_sync.py enforces parity. -->
+<!-- Copy. Edit paper-polish/references/academic-phrasebank.md first. Checked by tests/test_text_regression.py. -->
 
 # Academic phrasebank
 

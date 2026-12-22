@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
 import argparse
 import datetime as dt
 import json
@@ -12,179 +11,44 @@ import re
 import shutil
 import subprocess
 import sys
+from contextlib import ExitStack
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any
 
-try:
-    import fcntl
-except ImportError:  # pragma: no cover - Windows fallback
-    fcntl = None  # type: ignore
+from crew import ROLES, WRITERS
+from dev_contract import (
+    SAFE_TASK_ID_RE,
+    matches_any_pattern,
+    parse_simple_yaml,
+    read_contract,
+    validate_scope,
+)
+from parallel_guard import conflict
+from task_state import save_json, state_file_lock
+
+SAFE_SHARD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
+WRITE_RESULTS = ("STATUS", ("COMPLETED", "BLOCKED_SCOPE_BREACH", "BLOCKED_ERROR"))
+SHARD_ROLES = WRITERS | {"explore", "plan", "design", "solve"}
+READ_RESULTS = ("STATUS", ("COMPLETED", "BLOCKED_ERROR"))
+ROLE_RESULTS = {
+    **{role: WRITE_RESULTS if role in WRITERS else READ_RESULTS for role in ROLES},
+    "critique": ("VERDICT", ("APPROVED", "REVISE", "FUNDAMENTAL_DISAGREEMENT")),
+    "trial": ("VERDICT", ("PASS", "CHANGES_REQUESTED", "BLOCKED")),
+    "review": ("VERDICT", ("PASS", "CHANGES_REQUESTED", "ESCALATE_TO_HUMAN")),
+}
 
 
-DEFAULT_CONFIG: Dict[str, Any] = {
+DEFAULT_CONFIG: dict[str, Any] = {
     "codex_bin": "codex",
     "timeout_seconds": 900,
     "max_rework_rounds": 2,
-    "agents": {
-        "astra": {"profile": "astra", "model": "", "extra_args": []},
-        "sol": {"profile": "sol", "model": "", "extra_args": []},
-    },
-    "roles": {
-        "explore": {"agent": "astra", "sandbox": "read-only"},
-        "critique": {"agent": "astra", "sandbox": "read-only"},
-        "implement": {"agent": "sol", "sandbox": "workspace-write"},
-        "quick": {"agent": "sol", "sandbox": "workspace-write"},
-        "review": {"agent": "astra", "sandbox": "read-only"},
-    },
+    "tiers": {},
+    "agents": {"default": {"profile": "", "model": "", "extra_args": []}},
+    "roles": {role: {"sandbox": "workspace-write" if role in WRITERS else "read-only"} for role in ROLE_RESULTS},
 }
 
-SAFE_TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
-SAFE_SHARD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
-VERDICT_RE = re.compile(r"^\s*(VERDICT|STATUS)\s*:\s*([A-Z_]+)\s*$", re.MULTILINE)
 
-
-def parse_simple_yaml(text: str) -> Dict[str, Any]:
-    """Parse YAML using PyYAML if available, otherwise a clean indentation-based subset + JSON fallback."""
-    stripped = text.strip()
-    if not stripped:
-        return {}
-    if stripped.startswith("{"):
-        return json.loads(stripped)
-    try:
-        import yaml  # type: ignore
-
-        loaded = yaml.safe_load(text)
-        return loaded if isinstance(loaded, dict) else {}
-    except ImportError:
-        pass
-
-    lines: List[Tuple[int, str]] = []
-    for raw in text.splitlines():
-        clean = _strip_yaml_comment(raw).rstrip()
-        if not clean.strip():
-            continue
-        indent = len(clean) - len(clean.lstrip(" "))
-        lines.append((indent, clean.strip()))
-
-    if not lines:
-        return {}
-    val, _ = _parse_yaml_block(lines, 0, lines[0][0])
-    return val if isinstance(val, dict) else {}
-
-
-def _strip_yaml_comment(line: str) -> str:
-    in_single = False
-    in_double = False
-    escaped = False
-    for idx, ch in enumerate(line):
-        if escaped:
-            escaped = False
-            continue
-        if ch == "\\" and in_double:
-            escaped = True
-            continue
-        if ch == "'" and not in_double:
-            in_single = not in_single
-        elif ch == '"' and not in_single:
-            in_double = not in_double
-        elif ch == "#" and not in_single and not in_double:
-            if idx == 0 or line[idx - 1].isspace():
-                return line[:idx]
-    return line
-
-
-def _parse_scalar(raw: str) -> Any:
-    val = raw.strip()
-    if not val or val in ("null", "~"):
-        return None
-    if val in ("true", "True"):
-        return True
-    if val in ("false", "False"):
-        return False
-    if (val.startswith("[") and val.endswith("]")) or (val.startswith("{") and val.endswith("}")):
-        try:
-            return json.loads(val)
-        except json.JSONDecodeError:
-            if val.startswith("[") and val.endswith("]"):
-                inner = val[1:-1].strip()
-                if not inner:
-                    return []
-                return [_parse_scalar(part) for part in inner.split(",")]
-    if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
-        if val.startswith('"'):
-            try:
-                return json.loads(val)
-            except json.JSONDecodeError:
-                return val[1:-1]
-        return val[1:-1]
-    if re.fullmatch(r"-?\d+", val):
-        return int(val)
-    return val
-
-
-def _parse_yaml_block(lines: List[Tuple[int, str]], start: int, base_indent: int) -> Tuple[Any, int]:
-    if start >= len(lines):
-        return {}, start
-    _, first_content = lines[start]
-    if first_content.startswith("- ") or first_content == "-":
-        items: List[Any] = []
-        idx = start
-        while idx < len(lines):
-            indent, content = lines[idx]
-            if indent < base_indent or not (content.startswith("- ") or content == "-"):
-                break
-            if indent > base_indent:
-                break
-            rest = content[1:].strip()
-            idx += 1
-            if not rest:
-                if idx < len(lines) and lines[idx][0] > base_indent:
-                    sub, idx = _parse_yaml_block(lines, idx, lines[idx][0])
-                    items.append(sub)
-                else:
-                    items.append(None)
-            elif ":" in rest and not (rest.startswith('"') or rest.startswith("'")):
-                k, v = rest.split(":", 1)
-                entry: Dict[str, Any] = {k.strip(): _parse_scalar(v) if v.strip() else None}
-                if not v.strip() and idx < len(lines) and lines[idx][0] > base_indent:
-                    sub, idx = _parse_yaml_block(lines, idx, lines[idx][0])
-                    entry[k.strip()] = sub
-                elif idx < len(lines) and lines[idx][0] > base_indent:
-                    sub, idx = _parse_yaml_block(lines, idx, lines[idx][0])
-                    if isinstance(sub, dict):
-                        entry.update(sub)
-                items.append(entry)
-            else:
-                items.append(_parse_scalar(rest))
-        return items, idx
-
-    mapping: Dict[str, Any] = {}
-    idx = start
-    while idx < len(lines):
-        indent, content = lines[idx]
-        if indent < base_indent:
-            break
-        if indent > base_indent or content.startswith("- "):
-            break
-        if ":" not in content:
-            idx += 1
-            continue
-        key, rest = content.split(":", 1)
-        key = key.strip().strip('"').strip("'")
-        rest = rest.strip()
-        idx += 1
-        if rest:
-            mapping[key] = _parse_scalar(rest)
-        else:
-            if idx < len(lines) and lines[idx][0] > base_indent:
-                sub, idx = _parse_yaml_block(lines, idx, lines[idx][0])
-                mapping[key] = sub
-            else:
-                mapping[key] = None
-    return mapping, idx
-
-
-def deep_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
     merged = json.loads(json.dumps(base))
     for k, v in override.items():
         if isinstance(v, dict) and isinstance(merged.get(k), dict):
@@ -202,9 +66,9 @@ def find_repo_root(start: Path) -> Path:
     return cur
 
 
-def load_delegate_config(repo_root: Path) -> Tuple[Dict[str, Any], List[str]]:
+def load_delegate_config(repo_root: Path) -> tuple[dict[str, Any], list[str]]:
     cfg = json.loads(json.dumps(DEFAULT_CONFIG))
-    loaded_from: List[str] = []
+    loaded_from: list[str] = []
     candidates = [
         Path.home() / ".config" / "agent-dev-skills" / "delegate.yaml",
         Path.home() / ".config" / "agent-dev-skills" / "delegate.json",
@@ -216,17 +80,21 @@ def load_delegate_config(repo_root: Path) -> Tuple[Dict[str, Any], List[str]]:
             parsed = parse_simple_yaml(path.read_text(encoding="utf-8"))
             cfg = deep_merge(cfg, parsed)
             loaded_from.append(str(path))
+    for role, spec in cfg["roles"].items():
+        if role in ROLES:
+            tier = ROLES[role]["tier"]
+            spec["agent"] = spec.get("agent") or (cfg["tiers"].get(tier) or {}).get("agent") or "default"
     env_bin = os.environ.get("CODEX_BIN")
     if env_bin:
         cfg["codex_bin"] = env_bin
     return cfg, loaded_from
 
 
-def inspect_codex_profiles() -> Tuple[Path, List[str], List[str]]:
+def inspect_codex_profiles() -> tuple[Path, list[str], list[str]]:
     """Discover standalone `<name>.config.toml` profiles in $CODEX_HOME and detect legacy `[profiles.*]`."""
     codex_home = Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex")))
-    discovered: List[str] = []
-    legacy_inline: List[str] = []
+    discovered: list[str] = []
+    legacy_inline: list[str] = []
     if not codex_home.is_dir():
         return codex_home, discovered, legacy_inline
 
@@ -267,7 +135,7 @@ def cmd_doctor(repo_root: Path) -> int:
             version = f"error: {exc}"
 
     codex_home, toml_profiles, legacy_profiles = inspect_codex_profiles()
-    warnings: List[str] = []
+    warnings: list[str] = []
     if not resolved_bin:
         warnings.append(f"Codex binary '{codex_bin}' not found in PATH.")
 
@@ -278,13 +146,15 @@ def cmd_doctor(repo_root: Path) -> int:
         )
 
     agents_cfg = cfg.get("agents", {})
+    for role, spec in cfg["roles"].items():
+        if spec.get("agent") not in agents_cfg:
+            warnings.append(f"Unknown agent for role {role}: {spec.get('agent')}")
     for agent_name, agent_spec in agents_cfg.items():
         prof = (agent_spec or {}).get("profile") or ""
-        model = (agent_spec or {}).get("model") or ""
-        if prof and codex_home.is_dir() and prof not in toml_profiles and not model:
+        if prof and prof not in toml_profiles:
             warnings.append(
                 f"Agent '{agent_name}' references profile '{prof}', but `{codex_home / f'{prof}.config.toml'}` was not found. "
-                f"Create `{codex_home / f'{prof}.config.toml'}` or set `agents.{agent_name}.model` in `.agents/delegate.yaml`."
+                f"Create `{codex_home / f'{prof}.config.toml'}` or clear `agents.{agent_name}.profile` in `.agents/delegate.yaml`."
             )
 
     report = {
@@ -297,29 +167,15 @@ def cmd_doctor(repo_root: Path) -> int:
         "codex_home": str(codex_home),
         "discovered_codex_profiles": toml_profiles,
         "roles": cfg.get("roles", {}),
+        "crew": ROLES,
         "agents": agents_cfg,
         "warnings": warnings,
     }
     print(json.dumps(report, indent=2, ensure_ascii=False))
-    return 0 if resolved_bin else 1
+    return 0 if report["ok"] else 1
 
 
-@contextmanager
-def state_file_lock(task_dir: Path) -> Iterator[None]:
-    """Cross-process advisory lock protecting concurrent shard updates to state.json."""
-    task_dir.mkdir(parents=True, exist_ok=True)
-    lock_path = task_dir / ".state.lock"
-    with lock_path.open("a+", encoding="utf-8") as lock_fh:
-        if fcntl is not None:
-            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            if fcntl is not None:
-                fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
-
-
-def load_task_state(task_dir: Path, task_id: str) -> Dict[str, Any]:
+def load_task_state(task_dir: Path, task_id: str) -> dict[str, Any]:
     state_path = task_dir / "state.json"
     if state_path.is_file():
         return json.loads(state_path.read_text(encoding="utf-8"))
@@ -334,6 +190,8 @@ def load_task_state(task_dir: Path, task_id: str) -> Dict[str, Any]:
         "review_round": 0,
         "critique_round": 0,
         "last_review_verdict": None,
+        "last_trial_verdict": None,
+        "active_runs": {},
         "escalated": False,
         "escalation_reason": None,
         "threads": {},
@@ -343,170 +201,104 @@ def load_task_state(task_dir: Path, task_id: str) -> Dict[str, Any]:
     }
 
 
-def save_task_state(task_dir: Path, state: Dict[str, Any]) -> None:
+def save_task_state(task_dir: Path, state: dict[str, Any]) -> None:
     state["updated_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
-    tmp_path = task_dir / "state.json.tmp"
-    tmp_path.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp_path.replace(task_dir / "state.json")
+    save_json(task_dir / "state.json", state)
+
+
+def worker_name(role: str, shard: str | None) -> str:
+    name = ROLES[role]["name"]
+    return f"{name}-{shard}" if shard else name
+
+
+def check_model_tier(cfg: dict, role: str, agent: str, route: dict) -> None:
+    """Enforce an explicitly configured highest tier. Do not infer model capability from an ID."""
+    highest = (cfg["tiers"].get("frontier") or {}).get("agent")
+    if role == "solve" or not highest:
+        return
+    target = cfg["agents"].get(highest) or {}
+    model, profile = route["model"], route["profile"]
+    if model:
+        reserved = model == target.get("model")
+    elif profile:
+        reserved = profile == target.get("profile")
+    else:
+        reserved = agent == highest
+    if reserved:
+        raise ValueError(f"The frontier route is reserved for solve. Choose a non-frontier model for {role}.")
 
 
 def build_role_prompt(
     role: str,
     task_id: str,
     user_prompt: str,
-    repo_root: Path,
-    agent_name: str = "worker",
-    shard: Optional[str] = None,
-    shard_files: Optional[List[str]] = None,
-    allowed_files: Optional[List[str]] = None,
+    shard: str | None = None,
+    shard_files: list[str] | None = None,
+    allowed_files: list[str] | None = None,
+    reason: str | None = None,
+    instance: str | None = None,
 ) -> str:
-    task_rel = f".dev/tasks/{task_id}"
-    agent_tag = agent_name.upper()
-    registry_note = (
-        "请先阅读 `.agents/project-registry.yaml`（如存在；若涉及前端/UI 文件，同步阅读 `DESIGN.md`），"
-        "核实本项目的全局样式 Token、配置中心、公共模块与正式文档白名单。请使用中文输出简明、结构化的执行/调研说明。"
-    )
-    shard_clause = ""
-    if role in ("implement", "quick") and shard:
-        files_desc = ", ".join(f"`{p}`" for p in (shard_files or [])) or "派发指令中指定的本分片专属文件"
-        shard_clause = (
-            f"\n[并行分片隔离契约 —— 当前分片：`{shard}`]\n"
-            f"- 当前有多个 Worker 分片在同一工作区并发执行。你**只允许**新建或修改本分片专属文件范围：{files_desc}。\n"
-            "- **严禁**触碰其他分片负责的文件或未分配给本分片的公共入口文件；若发现必须修改分片外文件，立即停机并输出 `STATUS: BLOCKED_SCOPE_BREACH`。\n"
-            "- 编码期间优先针对本分片目标文件运行单文件校验，避免执行会锁死全局构建目录的重型命令。\n"
-        )
-    elif role == "explore" and shard:
-        focus_desc = ", ".join(f"`{p}`" for p in (shard_files or [])) or "派发指令中指定的目标模块"
-        shard_clause = (
-            f"\n[并行只读调研分片 —— 当前分片：`{shard}`]\n"
-            f"- 请聚焦调研范围：{focus_desc}，输出高密度的事实清单（精确文件路径、关键符号、调用链与潜在风险），供 Superagent 汇总决策。\n"
-        )
-
+    plan = f"`.dev/tasks/{task_id}/plan.md`"
+    lines = [
+        f"你是 {instance or worker_name(role, shard)}。{ROLES[role]['brief']}",
+        "只做本次交付，不派下级。到约定检查点报告已核实的进度、阻碍和下一步。",
+        "用中文简报，区分观察、推测和未验证项。",
+    ]
+    if role != "trial":
+        lines.append("按需读取 .agents/project-registry.yaml、DESIGN.md，复用公共模块、配置和样式 Token。")
+    if role not in WRITERS:
+        lines.append("只读。不要修改文件。")
     if role == "explore":
-        protocol = f"""
-[角色：{agent_tag} 独立只读调研 —— 只读沙箱]
-任务草稿目录：`{task_rel}/`（仅作上下文参考，你处于只读沙箱，严禁修改任何文件）。
-{registry_note}{shard_clause}
-
-请作为 Superagent 的只读侦察 Worker 深入代码库调查，输出简洁、可直接用于决策的事实报告：
-1. **关键定位**：精确列出相关文件路径、核心函数/类/符号及行号范围。
-2. **复用资产与规范**：对照 `.agents/project-registry.yaml` / `DESIGN.md`，指出应复用的样式 Token、配置中心或公共组件。
-3. **调用链与根因/影响面**：梳理数据流、上下游调用方、边界条件及可能待清理的旧代码。
-4. **严禁修改任何文件**：只输出调研事实与明确建议。
-
-回复的最后一行必须单独且精确输出以下二者之一（请勿附加标点或额外字符）：
-STATUS: COMPLETED
-STATUS: BLOCKED_ERROR
-""".strip()
+        lines.append("从真实入口追踪调用链，给出文件、符号、现有检查、最小复现和能区分根因的下一项实验。")
     elif role == "critique":
-        protocol = f"""
-[角色：{agent_tag} 独立架构挑刺 —— 只读沙箱]
-任务草稿目录：`{task_rel}/`（待审契约：`{task_rel}/plan.md`）。
-{registry_note}
-
-请站在独立、挑剔的视角审阅该方案：
-1. 资产复用与单一真相源：是否遗漏了 `.agents/project-registry.yaml` 或 `DESIGN.md` 中已登记的样式 Token、配置中心或公共函数？是否存在硬编码或重复造轮子风险？
-2. 死代码清理完整性：`cleanup_targets` 是否完整覆盖了本次改动将淘汰的旧文件与旧符号？
-3. 边界与复杂度：是否存在过度设计、隐蔽破坏性变更或前端“AI 味”堆砌风险？
-4. 严禁修改任何文件，问题列表需具体可执行。
-
-回复的最后一行必须单独且精确输出以下三者之一（请勿附加标点或额外字符）：
-VERDICT: APPROVED
-VERDICT: REVISE
-VERDICT: FUNDAMENTAL_DISAGREEMENT
-""".strip()
-    elif role == "implement":
-        protocol = f"""
-[角色：{agent_tag} 受控代码实现 —— 工作区写沙箱]
-执行契约：`{task_rel}/plan.md`。
-{registry_note}{shard_clause}
-
-强制执行铁律：
-1. 严禁越界：只允许新建或修改 `{task_rel}/plan.md` 中 `allowed_files` 列出的文件（严禁新建未加白的 `.md` 文档）。
-2. 强制复用：必须导入并复用 `must_reuse` 中的所有资产，严禁硬编码样式色值、魔法常量或重复编写已有工具函数。
-3. 死代码核销：必须彻底删除或清理 `cleanup_targets` 中列出的全部废弃文件与符号，不留死代码残余。
-4. 前端去“AI 味”铁律（涉及 UI 时）：严格遵循 `DESIGN.md` 与 `style_tokens` —— 严禁在模块标题上方加无意义胶囊小标签（Eyebrow Badge），严禁写复述界面的说明书式长副标题，严禁圆角框套圆角框，严禁无来由默认紫蓝渐变，严禁编造 `Lorem ipsum` / `John Doe` / `+24% vs last month` 等假占位数据。
-5. 轻量校验：编码期间只允许运行 `{task_rel}/plan.md` 中声明的秒级 `fast_checks`（lint、typecheck、单文件测试），禁止跑全仓慢速测试套件。
-6. 越界停机上报：若发现必须修改 `allowed_files` 之外的文件或核心配置才能完成需求，立即停止且不要触碰越界文件，说明原因并输出 `STATUS: BLOCKED_SCOPE_BREACH`。
-
-回复的最后一行必须单独且精确输出以下三者之一（请勿附加标点或额外字符）：
-STATUS: COMPLETED
-STATUS: BLOCKED_SCOPE_BREACH
-STATUS: BLOCKED_ERROR
-""".strip()
-    elif role == "quick":
-        scope_files = allowed_files or shard_files or []
-        if scope_files:
-            scope_rule = (
-                f"1. 严禁越界：本次轻量任务仅允许修改以下文件范围：{', '.join(f'`{p}`' for p in scope_files)}"
-                "（严禁新建未加白的 `.md` 文档）。若发现必须修改范围外文件，立即停止且不要触碰越界文件，说明原因并输出 `STATUS: BLOCKED_SCOPE_BREACH`。"
-            )
-        else:
-            scope_rule = (
-                "1. 最小改动面：仅修改完成本次指令所必需的最少文件，严禁顺手重构无关代码，严禁新建未加白的 `.md` 文档。"
-                "若发现任务演变为跨模块大改动或需要修改核心公共配置，立即停机上报 `STATUS: BLOCKED_SCOPE_BREACH` 交由 Superagent 升级为 `dev-plan`。"
-            )
-        protocol = f"""
-[角色：{agent_tag} 轻量有界执行 —— 工作区写沙箱]
-任务记录目录：`{task_rel}/`（轻量直派模式，无须完整 `plan.md`）。
-{registry_note}{shard_clause}
-
-强制执行铁律：
-{scope_rule}
-2. 复用优先：优先复用 `.agents/project-registry.yaml` 中已登记的样式 Token、配置中心与公共模块，严禁硬编码裸色值或魔法常量。
-3. 顺手清零：若替换了旧函数或旧样式，同步清理不再被引用的死代码。
-4. 前端去“AI 味”铁律（涉及 UI 时）：严格遵循 `DESIGN.md` —— 严禁无意义顶部胶囊小标签、说明书式废话副标题、圆角框套圆角框、无来由默认紫蓝渐变及假占位数据。
-5. 轻量自验：修改后仅运行与改动直接相关的秒级检查（lint / typecheck / 定向单测），汇报改了哪些文件及校验结果。
-
-回复的最后一行必须单独且精确输出以下三者之一（请勿附加标点或额外字符）：
-STATUS: COMPLETED
-STATUS: BLOCKED_SCOPE_BREACH
-STATUS: BLOCKED_ERROR
-""".strip()
+        lines.append(f"对照 {plan} 和实际调用方，寻找会推翻方案的反例、漏迁移的调用点和无法验收的目标。")
     elif role == "review":
-        protocol = f"""
-[角色：{agent_tag} 独立代码审查 —— 只读沙箱]
-执行契约：`{task_rel}/plan.md`（若为轻量任务无 `plan.md`，则对照本次派发指令与 `.agents/project-registry.yaml`）。
-{registry_note}
-
-请在全新、审慎的上下文中核查当前工作区改动（`git status` 与 `git diff HEAD`）：
-1. 契约一致性：代码是否准确兑现了目标行为、`must_reuse` 复用项及文件修改边界？
-2. 反熵增与 UI 质感审查：是否存在绕过 Token 的硬编码色值/配置？是否残留了未删净的死代码？若涉及前端 UI，是否混入了“AI 味”反模式（顶部无意义小标签、说明书式废话副标题、圆角框套圆角框、默认紫蓝渐变、假占位指标）？
-3. 正确性与边界：检查异常处理、状态回归风险、类型安全与测试覆盖。
-4. 严禁修改任何文件；如需打回修改，请列出精确到 `文件:行号` 的具体问题。
-
-回复的最后一行必须单独且精确输出以下三者之一（请勿附加标点或额外字符）：
-VERDICT: PASS
-VERDICT: CHANGES_REQUESTED
-VERDICT: ESCALATE_TO_HUMAN
-""".strip()
-    else:
-        raise ValueError(f"Unsupported role: {role}")
-
-    return f"{protocol}\n\n---\n### 本次派发指令\n{user_prompt.strip()}\n"
+        lines.append(
+            f"依据任务与 {plan}（如有）核查实际改动，含暂存和未跟踪文件。检查行为、边界、复用、清理和验证证据。"
+            "列出可复现问题的位置、输入、影响与能提前捕获它的检查。证据不足时不能判 PASS。"
+        )
+    elif role == "trial":
+        lines.append(
+            "独立试用。仅按验收目标从真实用户入口做黑盒验收。"
+            "不要读取实现者汇报、线程、运行日志或源码。不要修改源文件。"
+            "给出操作、预期、实测、可复现问题和未覆盖项。无法完成验收时返回 BLOCKED。"
+        )
+    elif role == "solve":
+        lines.append(f"主管说明的难点：{reason}。给出可验证的解法及其证据。")
+    elif role == "docs":
+        lines.append("仅更新已核实的文档内容。限定文件 " + ", ".join(allowed_files or []))
+        lines.append("核对命令与链接，遇到需修改实现或未授权文件的情况报告 BLOCKED_SCOPE_BREACH。")
+    elif role in WRITERS:
+        if role == "implement":
+            lines.append(f"按 {plan} 实现验收目标。仅改 allowed_files，复用 must_reuse，按 cleanup_targets 清理。")
+        else:
+            lines.append("仅允许修改 " + ", ".join(f"`{p}`" for p in allowed_files or []))
+        lines.extend(
+            [
+                "先复现或测基线，再改实现。把重复错误移到接口、类型、lint 或回归测试中。保护用户已有改动。",
+                "核实命令后做定向验证并走真实入口。报告前后结果、执行命令和未覆盖项。性能数字须同负载同结果。",
+                "需要越界时停在边界内，返回 BLOCKED_SCOPE_BREACH。无法完成验证时说明阻碍并返回 BLOCKED_ERROR。",
+            ]
+        )
+    if shard and shard_files:
+        lines.append(f"分片 {shard} 仅负责 " + ", ".join(f"`{p}`" for p in shard_files or []))
+    prefix, values = ROLE_RESULTS[role]
+    lines.extend(["", "任务", user_prompt.strip(), "", "最后一行必须单独输出下列之一"])
+    lines.extend(f"{prefix}: {value}" for value in values)
+    return "\n".join(lines) + "\n"
 
 
 def build_codex_command(
     codex_bin: str,
     repo_root: Path,
     sandbox: str,
-    agent_cfg: Dict[str, Any],
+    agent_cfg: dict[str, Any],
     output_file: Path,
-    resume_thread_id: Optional[str],
-) -> List[str]:
+    resume_thread_id: str | None,
+) -> list[str]:
     profile = str(agent_cfg.get("profile") or "").strip()
     model = str(agent_cfg.get("model") or "").strip()
     extra_args = [str(x) for x in (agent_cfg.get("extra_args") or [])]
-
-    if resume_thread_id:
-        cmd = [codex_bin, "exec", "resume", resume_thread_id]
-        if profile:
-            cmd.extend(["--profile", profile])
-        if model:
-            cmd.extend(["--model", model])
-        cmd.extend(extra_args)
-        cmd.extend(["--json", "-o", str(output_file), "-"])
-        return cmd
 
     cmd = [
         codex_bin,
@@ -521,13 +313,16 @@ def build_codex_command(
     if model:
         cmd.extend(["--model", model])
     cmd.extend(extra_args)
+    # --profile, --cd and --sandbox belong to exec, not its resume subcommand.
+    if resume_thread_id:
+        cmd.extend(["resume", resume_thread_id])
     cmd.extend(["--json", "-o", str(output_file), "-"])
     return cmd
 
 
-def parse_codex_jsonl(stdout_text: str) -> Tuple[Optional[str], str]:
+def parse_codex_jsonl(stdout_text: str) -> tuple[str | None, str]:
     """Extract thread_id and last agent message from `codex exec --json` stdout."""
-    thread_id: Optional[str] = None
+    thread_id: str | None = None
     last_message = ""
     for raw_line in stdout_text.splitlines():
         line = raw_line.strip()
@@ -538,9 +333,7 @@ def parse_codex_jsonl(stdout_text: str) -> Tuple[Optional[str], str]:
         except json.JSONDecodeError:
             continue
         evt_type = evt.get("type", "")
-        if evt_type == "thread.started" and evt.get("thread_id"):
-            thread_id = str(evt["thread_id"])
-        elif evt.get("thread_id") and not thread_id:
+        if evt.get("thread_id") and (evt_type == "thread.started" or not thread_id):
             thread_id = str(evt["thread_id"])
 
         item = evt.get("item")
@@ -563,37 +356,23 @@ def parse_codex_jsonl(stdout_text: str) -> Tuple[Optional[str], str]:
     return thread_id, last_message
 
 
-def extract_verdict(text: str) -> Optional[str]:
-    matches = VERDICT_RE.findall(text)
-    if not matches:
-        return None
-    return matches[-1][1]
+def extract_verdict(text: str, role: str) -> str | None:
+    prefix, values = ROLE_RESULTS[role]
+    last = text.rstrip().splitlines()[-1] if text.strip() else ""
+    return next((value for value in values if last.strip() == f"{prefix}: {value}"), None)
 
 
-def artifact_filename(role: str, run_seq: int, shard: Optional[str] = None) -> str:
-    if role == "explore":
-        if shard:
-            return f"explore-shard-{shard}-run-{run_seq}.md"
-        return f"explore-run-{run_seq}.md"
-    if role == "critique":
-        return f"critique-round-{run_seq}.md"
-    if role == "implement":
-        if shard:
-            return f"implement-shard-{shard}-run-{run_seq}.md"
-        return f"implement-run-{run_seq}.md"
-    if role == "quick":
-        if shard:
-            return f"quick-shard-{shard}-run-{run_seq}.md"
-        return f"quick-run-{run_seq}.md"
-    if role == "review":
-        return f"review-round-{run_seq}.md"
-    return f"{role}-{run_seq}.md"
+def artifact_filename(role: str, run_seq: int, shard: str | None = None) -> str:
+    if role in ("critique", "review"):
+        return f"{role}-round-{run_seq}.md"
+    suffix = f"-shard-{shard}" if shard else ""
+    return f"{role}{suffix}-run-{run_seq}.md"
 
 
-def _parse_shard_files(raw_list: Optional[List[str]]) -> List[str]:
+def _parse_shard_files(raw_list: list[str] | None) -> list[str]:
     if not raw_list:
         return []
-    parsed: List[str] = []
+    parsed: list[str] = []
     for item in raw_list:
         for part in str(item).split(","):
             clean = part.strip()
@@ -602,28 +381,40 @@ def _parse_shard_files(raw_list: Optional[List[str]]) -> List[str]:
     return parsed
 
 
+def clear_active_run(task_dir: Path, task_id: str, run_id: str) -> None:
+    with state_file_lock(task_dir):
+        state = load_task_state(task_dir, task_id)
+        if state.get("active_runs", {}).pop(run_id, None) is not None:
+            save_task_state(task_dir, state)
+
+
 def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
+    with ExitStack() as cleanup:
+        return run_worker(args, repo_root, cleanup)
+
+
+def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) -> int:
     task_id = (args.task_id or "").strip()
+    if args.resume and (not task_id or args.role not in ("implement", "quick")):
+        raise ValueError("--resume requires --task-id and an implement or quick role.")
     if not task_id:
         if args.role in ("explore", "quick"):
-            task_id = f"{args.role}-{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d-%H%M%S')}"
+            task_id = f"{args.role}-{dt.datetime.now(dt.timezone.utc).strftime('%Y%m%d-%H%M%S-%f')}"
         else:
             print(
                 json.dumps({"ok": False, "error": f"--task-id is required for --role {args.role}."}),
                 file=sys.stderr,
             )
             return 2
-    if not SAFE_TASK_ID_RE.match(task_id):
+    if not SAFE_TASK_ID_RE.fullmatch(task_id):
         print(json.dumps({"ok": False, "error": f"Invalid task_id '{task_id}'."}), file=sys.stderr)
         return 2
 
-    shard: Optional[str] = args.shard.strip() if getattr(args, "shard", None) else None
+    shard: str | None = args.shard.strip() if getattr(args, "shard", None) else None
     if shard:
-        if args.role not in ("implement", "quick", "explore"):
+        if args.role not in SHARD_ROLES:
             print(
-                json.dumps(
-                    {"ok": False, "error": "--shard is only supported with --role implement, quick, or explore."}
-                ),
+                json.dumps({"ok": False, "error": "--shard is unavailable for this role."}),
                 file=sys.stderr,
             )
             return 2
@@ -631,7 +422,12 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
             print(json.dumps({"ok": False, "error": f"Invalid shard name '{shard}'."}), file=sys.stderr)
             return 2
     shard_files = _parse_shard_files(getattr(args, "shard_files", None))
-    allowed_files = _parse_shard_files(getattr(args, "allowed_files", None))
+    allowed_files = _parse_shard_files(args.allowed_files)
+    shard_resources = _parse_shard_files(args.shard_resources)
+    reason = (args.reason or "").strip()
+    if args.role == "solve" and not reason:
+        raise ValueError("--role solve requires --reason describing the difficult problem.")
+    identity = worker_name(args.role, shard)
 
     cfg, _ = load_delegate_config(repo_root)
     role_cfg = (cfg.get("roles") or {}).get(args.role)
@@ -639,16 +435,40 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
         print(json.dumps({"ok": False, "error": f"Unknown role '{args.role}'."}), file=sys.stderr)
         return 2
 
-    agent_name = str(args.agent or role_cfg.get("agent") or "worker")
-    agent_cfg = dict((cfg.get("agents") or {}).get(agent_name) or {})
+    agent_name = str(args.agent or role_cfg.get("agent") or "default")
+    if agent_name not in cfg["agents"]:
+        raise ValueError(f"No configuration found for agent {agent_name!r}.")
+    agent_cfg = dict(cfg["agents"][agent_name] or {})
     if args.profile is not None:
         agent_cfg["profile"] = args.profile
     if args.model is not None:
         agent_cfg["model"] = args.model
+    for setting in ("profile", "model"):
+        agent_cfg[setting] = str(agent_cfg.get(setting) or "").strip()
+    check_model_tier(cfg, args.role, agent_name, agent_cfg)
 
-    sandbox = str(role_cfg.get("sandbox") or ("workspace-write" if args.role in ("implement", "quick") else "read-only"))
-    if args.role in ("explore", "critique", "review"):
+    sandbox = str(role_cfg.get("sandbox") or ("workspace-write" if args.role in WRITERS else "read-only"))
+    if args.role not in WRITERS:
         sandbox = "read-only"  # Hard safety invariant: read-only roles never write files.
+
+    if sandbox not in ("workspace-write", "read-only"):
+        raise ValueError(f"Unsupported sandbox policy: {sandbox}")
+    if any(
+        str(flag).split("=", 1)[0]
+        in (
+            "--sandbox",
+            "-s",
+            "--dangerously-bypass-approvals-and-sandbox",
+            "--yolo",
+            "resume",
+            "--approve-for-me",
+            "--add-dir",
+            "--cd",
+            "-C",
+        )
+        for flag in agent_cfg.get("extra_args") or []
+    ):
+        raise ValueError("extra_args cannot override the dispatcher sandbox or working directory.")
 
     user_prompt = args.prompt or ""
     if args.prompt_file:
@@ -656,6 +476,21 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
     if not user_prompt.strip():
         print(json.dumps({"ok": False, "error": "Prompt cannot be empty."}), file=sys.stderr)
         return 2
+
+    if args.allowed_files is not None and args.role not in ("quick", "docs"):
+        raise ValueError("--allowed-files is only supported with --role quick or docs.")
+    if args.role == "docs" and not allowed_files:
+        raise ValueError("--role docs requires --allowed-files.")
+    if args.role == "docs" and any(not p.lower().endswith((".md", ".mdx", ".txt", ".rst")) for p in allowed_files):
+        raise ValueError("Declare document paths for Page.")
+    if args.role == "implement":
+        plan, _, docs = read_contract(repo_root, task_id)
+        allowed_files = plan["allowed_files"]
+    elif args.role in ("quick", "docs") and not args.resume:
+        allowed_files = allowed_files or shard_files
+        _, _, docs = read_contract(repo_root, task_id, allowed_files)
+    if (shard_files or shard_resources) and not shard:
+        raise ValueError("--shard-files and --shard-resources require --shard.")
 
     codex_bin = str(cfg.get("codex_bin") or "codex")
     resolved_bin = shutil.which(codex_bin)
@@ -675,20 +510,29 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
     task_dir = repo_root / ".dev" / "tasks" / task_id
     logs_dir = task_dir / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
+    # A standalone CLI job may have no project-wide governance files.
+    with (task_dir / ".gitignore").open("a+", encoding="utf-8") as ignore:
+        if ignore.tell() == 0:
+            ignore.write("*\n")
     max_rework = int(cfg.get("max_rework_rounds", 2))
-    thread_key = f"{args.role}:{shard}" if (args.role in ("implement", "quick", "explore") and shard) else args.role
+    thread_key = f"{args.role}:{shard}" if shard else args.role
+    writing = args.role in WRITERS
+    timeout_sec = int(args.timeout or cfg.get("timeout_seconds") or 900)
 
     # Phase 1 (Locked): Circuit-breaker pre-check + atomic run-slot reservation
-    resume_thread_id: Optional[str] = None
+    resume_thread_id: str | None = None
     with state_file_lock(task_dir):
+        if (task_dir / "team.json").exists():
+            raise ValueError("This task already uses native supervision.")
         state = load_task_state(task_dir, task_id)
-        exhausted_rework = (
-            args.role in ("implement", "quick")
-            and state["last_review_verdict"] == "CHANGES_REQUESTED"
-            and state["rework_count"] >= max_rework
-            and int(state.get("rework_counted_for_review_round", 0)) < int(state.get("review_round", 0))
-            and not args.human_override
+        # Keep pending fixes separate from the last review result. A failed review
+        # must neither reuse an earlier PASS nor erase an outstanding rework limit.
+        requested_round = state.setdefault(
+            "changes_requested_round",
+            state["review_round"] if state["last_review_verdict"] == "CHANGES_REQUESTED" else 0,
         )
+        rework = writing and requested_round > state.get("rework_counted_for_review_round", 0)
+        exhausted_rework = rework and state["rework_count"] >= max_rework and not args.human_override
         if exhausted_rework:
             reason = (
                 f"Circuit breaker tripped: rework_count ({state['rework_count']}) reached "
@@ -714,61 +558,101 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
             )
             return 3
 
-        # Never use `resume` on read-only explore/critique/review roles so `--sandbox read-only` is always explicitly enforced.
-        if args.resume and args.role in ("implement", "quick"):
-            threads_map = state.get("threads") or {}
-            resume_thread_id = threads_map.get(thread_key) or (None if shard else threads_map.get(args.role))
+        if args.resume:
+            resume_thread_id = state.get("threads", {}).get(thread_key)
+            if not resume_thread_id:
+                raise ValueError(f"No previous {thread_key} thread for task {task_id}.")
+            prior = next(
+                (
+                    h
+                    for h in reversed(state["history"])
+                    if h.get("thread_id") == resume_thread_id
+                    and h["role"] == args.role
+                    and h.get("shard") == shard
+                ),
+                {},
+            )
+            if prior.get("agent") != agent_name or prior.get("name", identity) != identity:
+                raise ValueError("A new worker must start a fresh thread without --resume.")
+            for setting in ("profile", "model"):
+                current = agent_cfg[setting]
+                previous = prior.get(setting, current if getattr(args, setting) is None else "")
+                if (previous or "") != current:
+                    raise ValueError(f"A different {setting} must start a fresh thread without --resume.")
+            shard_files = shard_files or prior.get("shard_files", [])
+            shard_resources = shard_resources or prior.get("shard_resources", [])
+            if args.role == "quick":
+                allowed_files = allowed_files or prior.get("allowed_files", []) or shard_files
+                _, _, docs = read_contract(repo_root, task_id, allowed_files)
+        if shard and not shard_files:
+            raise ValueError("--shard requires a declared scope in --shard-files.")
+        if shard and writing:
+            validate_scope(repo_root, shard_files, docs)
+            for path in shard_files:
+                if path not in allowed_files and (
+                    any(c in path for c in "*?[") or not matches_any_pattern(path, allowed_files)
+                ):
+                    raise ValueError(
+                        f"Shard path {path!r} is outside allowed_files. Use a concrete path or listed glob."
+                    )
 
-        if args.role == "explore":
-            state["explore_runs"] = int(state.get("explore_runs", 0)) + 1
-            if shard:
-                shard_runs = state.setdefault("shard_runs", {})
-                shard_key = f"explore:{shard}"
-                run_seq = int(shard_runs.get(shard_key, 0)) + 1
-                shard_runs[shard_key] = run_seq
-            else:
-                run_seq = state["explore_runs"]
-        elif args.role == "critique":
-            run_seq = int(state.get("critique_round", 0)) + 1
-            state["critique_round"] = run_seq
-        elif args.role == "review":
-            run_seq = int(state.get("review_round", 0)) + 1
-            state["review_round"] = run_seq
-        elif args.role == "quick":
-            has_prior_quick = int(state.get("quick_runs", 0)) > 0
-            if (
-                has_prior_quick
-                and state.get("last_review_verdict") == "CHANGES_REQUESTED"
-                and int(state.get("rework_counted_for_review_round", 0)) < int(state.get("review_round", 0))
-            ):
-                state["rework_count"] = int(state.get("rework_count", 0)) + 1
-                state["rework_counted_for_review_round"] = int(state.get("review_round", 0))
-            state["quick_runs"] = int(state.get("quick_runs", 0)) + 1
-            if shard:
-                shard_runs = state.setdefault("shard_runs", {})
-                shard_key = f"quick:{shard}"
-                run_seq = int(shard_runs.get(shard_key, 0)) + 1
-                shard_runs[shard_key] = run_seq
-            else:
-                run_seq = state["quick_runs"]
+        started = dt.datetime.now(dt.timezone.utc)
+        run_id = f"{thread_key}:{started.isoformat()}"
+        active_runs = state.setdefault("active_runs", {})
+        declaration = {
+            "id": shard or run_id,
+            "reads": [],
+            # Shard paths are exclusive even for read-only work.
+            "writes": shard_files,
+            "resources": shard_resources,
+        }
+        if shard:
+            conflict(declaration, declaration, root=repo_root)
+        for active in active_runs.values():
+            if not shard or not active["shard"]:
+                raise ValueError(
+                    f"Task {task_id!r} already has an active run. Parallel runs require scoped shards."
+                )
+            reason_for_conflict = conflict(declaration, active["declaration"], root=repo_root)
+            if reason_for_conflict:
+                raise ValueError(f"Task {task_id!r} already has a conflicting shard: {reason_for_conflict}")
+
+        if rework:
+            state["rework_count"] += 1
+            state["rework_counted_for_review_round"] = requested_round
+        if args.role == "review" or writing:
+            state["last_review_verdict"] = None
+        if writing or args.role == "trial":
+            state["last_trial_verdict"] = None
+        if args.role in ("quick", "implement"):
+            state["requires_trial"] = True
+        suffix = "round" if args.role in ("critique", "review") else "runs"
+        counter = f"{args.role}_{suffix}"
+        state[counter] = int(state.get(counter, 0)) + 1
+        run_seq = state[counter]
+        if shard:
+            shard_runs = state.setdefault("shard_runs", {})
+            shard_key = shard if args.role == "implement" else thread_key
+            run_seq = int(shard_runs.get(shard_key, 0)) + 1
+            shard_runs[shard_key] = run_seq
+
+        instance = f"{identity}-{args.role}-{task_id}-{run_seq}"
+        if args.resume:
+            instance = prior.get("instance") or instance
         else:
-            has_prior_impl = int(state.get("implement_runs", 0)) > 0
-            if (
-                has_prior_impl
-                and state.get("last_review_verdict") == "CHANGES_REQUESTED"
-                and int(state.get("rework_counted_for_review_round", 0)) < int(state.get("review_round", 0))
-            ):
-                state["rework_count"] = int(state.get("rework_count", 0)) + 1
-                state["rework_counted_for_review_round"] = int(state.get("review_round", 0))
-            state["implement_runs"] = int(state.get("implement_runs", 0)) + 1
-            if shard:
-                shard_runs = state.setdefault("shard_runs", {})
-                run_seq = int(shard_runs.get(shard, 0)) + 1
-                shard_runs[shard] = run_seq
-            else:
-                run_seq = state["implement_runs"]
-
+            # A replacement may fail before reporting its own thread ID.
+            # Do not allow the old worker to be resumed on the next request.
+            state.setdefault("threads", {}).pop(thread_key, None)
+        active_runs[run_id] = {
+            "role": args.role,
+            "name": identity,
+            "instance": instance,
+            "shard": shard,
+            "started_at": started.isoformat(),
+            "declaration": declaration,
+        }
         save_task_state(task_dir, state)
+        cleanup.callback(clear_active_run, task_dir, task_id, run_id)
 
     out_name = artifact_filename(args.role, run_seq, shard=shard)
     out_file = task_dir / out_name
@@ -780,11 +664,11 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
         args.role,
         task_id,
         user_prompt,
-        repo_root,
-        agent_name=agent_name,
         shard=shard,
         shard_files=shard_files,
         allowed_files=allowed_files,
+        reason=reason,
+        instance=instance,
     )
     cmd = build_codex_command(
         codex_bin=resolved_bin,
@@ -795,8 +679,6 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
         resume_thread_id=resume_thread_id,
     )
 
-    timeout_sec = int(args.timeout or cfg.get("timeout_seconds") or 900)
-    started = dt.datetime.now(dt.timezone.utc)
     try:
         proc = subprocess.run(
             cmd,
@@ -832,15 +714,22 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
         out_file.write_text(fallback_msg.strip() + "\n", encoding="utf-8")
 
     final_text = out_file.read_text(encoding="utf-8").strip() if out_file.is_file() else fallback_msg.strip()
-    verdict = extract_verdict(final_text)
+    verdict = extract_verdict(final_text, args.role) if proc.returncode == 0 else None
 
     # Phase 2 (Locked): Reload latest state.json and merge completion record without clobbering sibling shards
     with state_file_lock(task_dir):
         state = load_task_state(task_dir, task_id)
-        if thread_id:
+        state["active_runs"].pop(run_id)
+        if thread_id and args.role != "trial":
             state.setdefault("threads", {})[thread_key] = thread_id
-        if args.role == "review":
+        if args.role == "review" and run_seq == state["review_round"]:
             state["last_review_verdict"] = verdict
+            if verdict == "CHANGES_REQUESTED":
+                state["changes_requested_round"] = run_seq
+            elif verdict == "PASS":
+                state["changes_requested_round"] = 0
+        if args.role == "trial":
+            state["last_trial_verdict"] = verdict
         if shard:
             shard_record_key = shard if args.role == "implement" else f"{args.role}:{shard}"
             state.setdefault("shards", {})[shard_record_key] = {
@@ -853,10 +742,12 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
             }
 
         escalate = False
-        escalation_reason: Optional[str] = None
+        escalation_reason: str | None = None
         if verdict == "FUNDAMENTAL_DISAGREEMENT":
             escalate = True
-            escalation_reason = f"Worker '{agent_name}' reported FUNDAMENTAL_DISAGREEMENT on the architectural plan."
+            escalation_reason = (
+                f"Worker '{agent_name}' reported FUNDAMENTAL_DISAGREEMENT on the architectural plan."
+            )
         elif verdict == "BLOCKED_SCOPE_BREACH":
             escalate = True
             shard_tag = f" (shard '{shard}')" if shard else ""
@@ -867,11 +758,7 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
         elif verdict == "ESCALATE_TO_HUMAN":
             escalate = True
             escalation_reason = f"Worker '{agent_name}' requested immediate human escalation during code review."
-        elif (
-            args.role == "review"
-            and verdict == "CHANGES_REQUESTED"
-            and state["rework_count"] >= max_rework
-        ):
+        elif args.role == "review" and verdict == "CHANGES_REQUESTED" and state["rework_count"] >= max_rework:
             escalate = True
             escalation_reason = (
                 f"Review round {state['review_round']} still returned CHANGES_REQUESTED after "
@@ -893,6 +780,11 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
                 "shard_files": shard_files,
                 "allowed_files": allowed_files,
                 "agent": agent_name,
+                "name": identity,
+                "instance": instance,
+                "profile": agent_cfg["profile"],
+                "model": agent_cfg["model"],
+                "shard_resources": shard_resources,
                 "sandbox": sandbox,
                 "resumed_from": resume_thread_id,
                 "thread_id": thread_id,
@@ -908,12 +800,15 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
 
     summary_lines = [ln for ln in final_text.splitlines() if ln.strip()][-12:]
     result = {
-        "ok": proc.returncode == 0,
+        "ok": verdict is not None and verdict not in ("BLOCKED_ERROR", "BLOCKED") and not escalate,
         "exit_code": proc.returncode,
         "task_id": task_id,
         "role": args.role,
         "shard": shard,
         "agent": agent_name,
+        "name": identity,
+        "instance": instance,
+        "tier": ROLES[args.role]["tier"],
         "sandbox": sandbox,
         "thread_id": thread_id,
         "verdict": verdict,
@@ -926,10 +821,16 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
         "stderr_log": str(stderr_log.relative_to(repo_root)),
         "tail_preview": "\n".join(summary_lines),
     }
+    if verdict is None:
+        result["error"] = (
+            "Codex exited unsuccessfully." if proc.returncode else f"Invalid final line for {args.role}."
+        )
     print(json.dumps(result, indent=2, ensure_ascii=False))
     if proc.returncode != 0:
         return proc.returncode
-    return 3 if escalate else 0
+    if escalate:
+        return 3
+    return 0 if result["ok"] else 1
 
 
 def cmd_status(args: argparse.Namespace, repo_root: Path) -> int:
@@ -943,7 +844,7 @@ def cmd_status(args: argparse.Namespace, repo_root: Path) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Superagent worker dispatcher via codex-cli.")
+    parser = argparse.ArgumentParser(description="Optional external worker via Codex CLI.")
     parser.add_argument("--repo-root", help="Override repository root path.")
     sub = parser.add_subparsers(dest="subcommand", required=True)
 
@@ -952,19 +853,23 @@ def build_parser() -> argparse.ArgumentParser:
     run_p = sub.add_parser("run", help="Execute a worker role via codex exec.")
     run_p.add_argument(
         "--task-id",
-        help="Task slug under .dev/tasks/<task-id>/ (required for critique/implement/review; auto-generated if omitted for explore/quick).",
+        help="Task slug under .dev/tasks/<task-id>/ (auto-generated only for explore/quick).",
     )
-    run_p.add_argument("--role", required=True, choices=["explore", "critique", "implement", "quick", "review"])
+    run_p.add_argument("--role", required=True, choices=tuple(ROLE_RESULTS))
     run_p.add_argument("--prompt", help="Task prompt text.")
     run_p.add_argument("--prompt-file", help="Read task prompt text from file.")
+    run_p.add_argument("--reason", help="Required for solve: describe the difficult problem.")
+    run_p.add_argument(
+        "--shard-resources", action="append", help="Exclusive shared resources owned by this shard."
+    )
     run_p.add_argument(
         "--allowed-files",
         action="append",
-        help="Comma-separated or repeated allowed file paths/globs for --role quick.",
+        help="Comma-separated or repeated allowed file paths/globs for --role quick or docs.",
     )
     run_p.add_argument(
         "--shard",
-        help="Optional parallel shard name (for --role implement, quick, or explore), isolating output files and thread_id.",
+        help="Optional parallel shard name with an exclusive file scope.",
     )
     run_p.add_argument(
         "--shard-files",
@@ -976,7 +881,9 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Resume previous implement/quick thread (or shard thread) for this task.",
     )
-    run_p.add_argument("--agent", help="Override logical worker name from delegate.yaml (e.g. astra, sol, or custom).")
+    run_p.add_argument(
+        "--agent", help="Override logical worker name from delegate.yaml (e.g. astra, sol, or custom)."
+    )
     run_p.add_argument("--profile", help="Override codex --profile.")
     run_p.add_argument("--model", help="Override codex --model.")
     run_p.add_argument("--timeout", type=int, help="Timeout in seconds.")
@@ -991,16 +898,20 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     repo_root = Path(args.repo_root).resolve() if args.repo_root else find_repo_root(Path.cwd())
 
-    if args.subcommand == "doctor":
-        return cmd_doctor(repo_root)
-    if args.subcommand == "run":
-        return cmd_run(args, repo_root)
+    if args.subcommand in ("doctor", "run"):
+        try:
+            return cmd_doctor(repo_root) if args.subcommand == "doctor" else cmd_run(args, repo_root)
+        except (ValueError, OSError) as exc:
+            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+            return 2
     if args.subcommand == "status":
+        if not SAFE_TASK_ID_RE.fullmatch(args.task_id):
+            parser.error("Invalid --task-id.")
         return cmd_status(args, repo_root)
     return 2
 

@@ -1,0 +1,8 @@
+[
+  {
+    "latex": "R_i = S_i - A_i \\qquad\\qquad T_i = F_i - A_i",
+    "out": "metrics.png",
+    "svg": "metrics.svg",
+    "supersample": 3
+  }
+]

@@ -30,7 +30,7 @@ different routes. If every paper says roughly the same thing, the angle is
 **Failure mode**: key works missing; conclusions built on partial evidence.
 
 Detection:
-1. Three or more works per sub-direction?
+1. Has each sub-direction been searched? Stop after a targeted retry adds no verified evidence. Report residual gaps and qualify claims.
 2. Does every taxonomy cell hold literature, and is each empty cell a true
    gap rather than a search miss?
 3. Are the high-frequency works cited by the found papers themselves
@@ -85,7 +85,7 @@ Detection:
 **Failure mode**: papers summarized in isolation; no in-sentence comparison.
 
 Detection:
-1. Does every thematic paragraph have at least one sentence citing and
+1. Where multiple comparable sources exist, does each thematic paragraph have at least one sentence citing and
    comparing two or more works?
 2. Any "A did X. B did Y. C did Z." runs?
 3. Are contradictions presented with condition analysis, or waved off as

@@ -1,40 +1,94 @@
-# `agent-dev-skills`
+# agent-dev-skills
 
-面向 **Superagent + 多模型 Worker 协同开发**的轻量级 Agent Skills 套件（演进自 [oil-oil/oil-dev-skills](https://github.com/oil-oil/oil-dev-skills) 与 [oil-oil/oil-ui](https://github.com/oil-oil/oil-ui)）。
+面向 GPT / Codex 的工程与科研技能。工程任务由当前会话担任主管，按交付物委派具名智能体。主管定目标、查进度、审原始产物、决定返修或换人。工作有依赖时逐项交接，只有真正独立的任务才启动蜂群。保留 [oil-dev-skills](https://github.com/oil-oil/oil-dev-skills) 和 [oil-ui](https://github.com/oil-oil/oil-ui) 的资产登记、文件边界、文档与界面检查。
 
-核心理念：**让当前对话模型作为 Superagent（总指挥）**，专注与人类对齐、需求拆解、契约规划、门禁验收与最终裁决；凡涉及**代码调研、方案挑刺、代码编写、局部修 Bug 或独立 Code Review**，一律通过 **`dev-delegate`** 经由 `codex-cli` 跨进程沙箱调度外部可配置模型池执行，并配合**确定性 Python 脚本硬门禁**根治 AI 编程中的五大顽疾：
-1. **样式各自为政与硬编码** —— 引入 `.agents/project-registry.yaml` 与 `DESIGN.md` 登记样式 Token、视觉规范与公共组件，`dev-plan` 强制检索、`dev-review` 静态拦截硬编码。
-2. **前端界面的廉价“AI 味”** —— 通过 `dev-ui` 严禁无意义顶部胶囊小标签（Eyebrow Pill）、说明书式废话副标题、圆角框套圆角框、无来由紫蓝渐变与一眼假的凑数占位指标；支持 3 方向差异化同屏探索与强制“视觉减法”。
-3. **重复造轮子与冗余死代码残留** —— 变更契约强制声明 `must_reuse` 与 `cleanup_targets`（精确到待删文件或废弃符号），写新逻辑时同步核销旧代码。
-4. **文档不断累积与“新实现旧文档”漂移** —— 探索/方案/评审/UI 对比页等施工草稿物理隔离在 `.dev/tasks/<id>/`；正式文档实行 `docs_whitelist` 白名单制，只准原地更新、禁止擅自新建 `.md`。代码验收后必须先经 `dev-govern sync-check` 排查过期引用与断链、原地整理正式文档与资产登记表，再经 `finish --docs-synced`（或 `--no-doc-impact`）门禁校验通过后才清理施工草稿。
-5. **自审放水与死循环空转** —— 通过 `codex exec --sandbox read-only` 在操作系统层锁死写权限做独立调研与审查；遇到破界修改或返工满 2 轮未收敛时立即触发熔断，交回人类决策。
+## 快速上手
 
----
+```bash
+npx skills add hollinlee/agent-dev-skills
+```
 
-## Superagent 分工原则
+上方命令安装远端版本。试用本地改动请直接使用本仓库的 `skills/`。工程套件建议一起安装六个 `dev-*` 目录，保留相邻布局。脚本从目标项目根目录运行，按实际安装位置替换 `skills/` 前缀。静态检查使用 Python 3.9+ 和 Git，共用 `dev-delegate/scripts/dev_contract.py`，无需调用模型。
 
-| 角色 | 承担者 | 职责边界 |
-| :--- | :--- | :--- |
-| **Superagent（总指挥）** | **当前对话模型**（模型无关） | 理解需求、与人类对齐（Human Gate 1/2）、起草 `plan.md`、维护资产登记表、运行确定性门禁脚本、汇总 Worker 结果并裁决。**不直接手写业务源码。** |
-| **只读侦察 / 评审 Worker** | `dev-delegate` 调度（默认 `astra`，`read-only`） | 大范围代码库只读调研（`explore`）、方案挑刺（`critique`）、独立代码审查（`review`），在 OS 沙箱层锁死写权限。 |
-| **受控编码 Worker** | `dev-delegate` 调度（默认 `sol`，`workspace-write`） | 按 `plan.md` 受控实现（`implement`）、多模块并发分片施工（`--shard`）以及无须完整规划的轻量有界修改（`quick`）。 |
+| 想做什么 | 在 Codex 中输入 |
+| --- | --- |
+| 完整交付 | `$dev-delegate 改造订单导出。先调研筛选与导出链路，让设计师负责交互。完成后从第二页独立试用，核对全部匹配记录。` |
+| 排查问题 | `$dev-delegate 只调查导出超时。追踪真实入口，区分事实和假设，给我最小复现。` |
+| 100× 优化 | `$dev-delegate 尝试让批量导出快 100 倍。先测基线，保持 CSV 内容、行序和错误行为。用同一批输入实测，说明收益、代价与瓶颈。` |
+| Shift Left | `$dev-delegate 这次又漏了 ID 为 0 的记录。修好并 shift left，让旧错在最早可行的检查里失败，证明合法输入仍通过。` |
+| 复杂改造 | `$dev-delegate 规划并实施导出流式化，先比较可行方案，用峰值内存和输出等价性验收。` |
+| 只审不改 | `$dev-review 审查当前改动，给出能复现的回归、位置和证据缺口。不要改文件。` |
 
----
+## 视觉设计基础
 
-## 核心技能（`skills/`）
+[design-foundations](skills/design-foundations/SKILL.md) 由 [dev-ui](skills/dev-ui/SKILL.md)、[figure-designer](skills/figure-designer/SKILL.md) 和 [shtu-slides](skills/shtu-slides/SKILL.md) 共用。安装时将它与所用技能并列放在同一个 `skills/` 内，单独使用时也可直接调用 `$design-foundations`。
 
-### 一、软件工程与 Superagent 编排技能
+从[六套规范的适用范围](skills/design-foundations/references/sources.md)选择当前媒介的做法。用[成品几何检查](skills/design-foundations/references/measure.md)复查真实渲染中的错位和分组，再按目标设备、印刷栏宽或投影距离目检。
 
-| 技能目录 | 触发时机与职责 | 执行通道 |
-| :--- | :--- | :--- |
-| **`dev-delegate`** | **Superagent 的核心派活引擎**：经 `codex-cli` 调度外部模型池，支持 `explore`（只读调研）、`critique`（方案挑刺）、`implement`（契约实现）、`quick`（轻量有界直派）、`review`（独立审查），内置 `doctor` 自检、OS 沙箱切换、并行分片 `--shard`、独立 `thread_id` 续接与熔断机制 | `codex exec`（可配置 Worker 池） |
-| **`dev-plan`** | 新功能/重构起点：资产感知探索（大模块可派 `dev-delegate --role explore`）→ 起草含 `cleanup_targets` 的契约 → 调只读 Worker 独立挑刺 → **人类门禁 1 拍板** | Superagent + `dev-delegate` (`read-only`) |
-| **`dev-ui`** | 前端/应用界面设计与改造：`DESIGN.md` 规范对齐、按需生成 3 方向交互式同屏对比页（`build_explorer.py`）、视觉减法与去 AI 味静态审查（`ui_audit.py`） | Superagent + Python 脚本 + 浏览器校验 |
-| **`dev-review`** | 零 Token 确定性门禁 `verify_gate.py` & `ui_audit.py`（核查文件白名单、`.md` 禁令、死代码清理、硬编码与 AI 味反模式）+ 独立只读审查 + 2 轮熔断机制 | Python 脚本 + `dev-delegate` (`read-only`) |
-| **`dev-docs`** | **主动文档整理与漂移同步**：零 Token 体检脚本 `docs_audit.py`（盘点 `.md`、拦截未加白文档、断链、过期代码路径、重复标题、空壳/超长文档与 `git` 漂移）；**自动与 `dev-govern` 前后联动**（`init` 后盘点存量文档，`finish` 前原地整理同步） | Superagent + Python 脚本 |
-| **`dev-govern`** | 初始化/校验 `.agents/project-registry.yaml` 与精简 `AGENTS.md`；**人类门禁 2 实测验收后**强制执行 `sync-check` + 联动 `dev-docs` 原地整理白名单文档，通过 `finish` 门禁后再清理 `.dev/` 草稿 | Superagent + Python 脚本 |
+## 为什么保留六个工程技能
 
-### 二、学术科研、论文写作与汇报技能
+`dev-delegate` 统一管理岗位、模型档位和任务状态。其余五个技能保存可复用的方法和脚本。角色名只标识专员职责，多个同岗实例可使用同一方法。用户可以直接调用某项技能，调度仍遵循同一套规则。受派专员只完成当前交付物。
+
+| 技能 | 使用时机 | 输出或检查 |
+| --- | --- | --- |
+| [dev-delegate](skills/dev-delegate/SKILL.md) | 开发入口、具名派工、优化与监督 | 依赖、模型路由、并行检查、进度和主管签收 |
+| [dev-plan](skills/dev-plan/SKILL.md) | 跨模块变更、设计取舍、需要保留的计划 | 文件范围、复用与清理项、验收条件、写入前预检 |
+| [dev-review](skills/dev-review/SKILL.md) | 审查 diff、独立试用 | 代码证据、真实入口与反例，分别出具结论 |
+| [dev-ui](skills/dev-ui/SKILL.md) | 界面设计、改版、评审 | 复用 Token、可选三方向预览、静态扫描与浏览器检查 |
+| [dev-docs](skills/dev-docs/SKILL.md) | 文档盘点和同步 | 断链、过时引用、重复文档与变更影响 |
+| [dev-govern](skills/dev-govern/SKILL.md) | 首次接入、规则治理和清理草稿 | 登记表、文档白名单、同步和收尾检查 |
+
+### 从分工到验收
+
+| 阶段 | 怎样交接 |
+| --- | --- |
+| 调查 | Iris 查原始资料或复现条件。两个独立问题可分给两个具名实例 |
+| 设计 | Lin 定技术契约，Mira 做人物、视觉或交互设计，Quinn 用反例挑战关键假设 |
+| 实施 | Kai 按单一行为实现并自测。涉及文档时，Page 对照已确定的接口修订说明 |
+| 验收 | 主管核实产物。Vera 审查 diff，Echo 在独立上下文操作同一版本，修复后重验 |
+| 攻坚 | Sage 仅接收常规路径无法解决的具体难题，使用最高档模型。解决后交回原岗位 |
+
+查看[订单任务示例](skills/dev-delegate/references/team.example.json)和[主管操作指南](skills/dev-delegate/references/supervision.md)。其中页面与导出调查可以并行。两份证据签收后才设计接口。界面实现等设计交稿，审查和试用等两端整合。主管默认每 2 分钟或到里程碑检查进展，直接询问阻碍。对照产物给出差距、修正要求和复验例。反馈后同样失败就先停旧实例，再交给新实例。
+
+`supervise.py` 记录原生代理的派单与签收，提示何时跟进，检查声明过的依赖、文件和独占资源。启动、联络、停止与质量判断由主管通过宿主完成。脚本不在后台轮询。可用 `python3 skills/dev-delegate/scripts/crew.py` 查看岗位和模型档位，按需导出项目级代理配置。
+
+### 小修与计划
+
+小修直接给 Kai 一项明确的修改，主管核对差异，再由 Echo 试用。只需串行交接时可省略任务记录。需要文件边界检查时直接运行 `python3 skills/dev-review/scripts/verify_gate.py --allowed-files "src/date.py,tests/test_date.py"`。只要求讨论或审查时保留源码原样。
+
+跨会话或复杂任务可以保留计划。下面用 `export-stream` 举例。
+
+```bash
+python3 skills/dev-plan/scripts/init_task.py --task-id export-stream --title "降低导出内存峰值"
+# 按 dev-plan 填好 .dev/tasks/export-stream/plan.md，再将 status 改为 ready
+python3 skills/dev-review/scripts/verify_gate.py --task-id export-stream --preflight
+# 实施，核实并运行项目检查，按 acceptance 复测实际行为
+python3 skills/dev-review/scripts/verify_gate.py --task-id export-stream
+```
+
+预检仅校验声明，最终静态检查针对整个未提交工作区。脚本不自动执行 `fast_checks`，也不能证明行为正确。已有用户改动应单独核对。没有登记表时，脚本默认允许的 Markdown 为 `README.md` 和 `AGENTS.md`。涉及 UI 时补实际交互，性能任务保留可比较的输入、输出与计时数据。详见[实验与纠错提示](skills/dev-delegate/references/experiments.md)。
+
+### 项目接入与迁移
+
+- 需要项目治理时运行 `python3 skills/dev-govern/scripts/govern.py init`。登记实际共享资产和正式文档。收尾前按 [dev-govern](skills/dev-govern/SKILL.md) 运行 `sync-check`，修订文档并验证。`finish` 会删除指定的任务草稿，应在验收和清理授权满足后使用。
+- 迁移时对照[协作模板](skills/dev-govern/references/AGENTS.example.md)，更新旧 `AGENTS.md` 中单会话、固定模型和无条件并行的约定，保留项目审批与权限。旧计划仍支持原字段。新版计划增加 `acceptance`，预检前须核实内容并把 `draft` 改为 `ready`。
+- 优先调用宿主开放的原生子代理。需要进程沙箱、Profile 或旧路由时可使用 [CLI 通道](skills/dev-delegate/references/cli.md)。同一任务只选一个通道。既有 `delegate.yaml` 仅影响 CLI，角色映射会覆盖档位映射。启动前核对模型，无法独立试用时明确标出缺口。
+- 工作方式参考 OpenAI 的[技能加载](https://learn.chatgpt.com/docs/build-skills)、[子代理](https://learn.chatgpt.com/docs/agent-configuration/subagents)和[非交互式执行](https://learn.chatgpt.com/docs/non-interactive-mode)说明。
+
+## 工程方法与出处
+
+Lauren Tan（@poteto）在 [All Code Is Slop (Except Mine)](https://ai.engineer/talks/O_zcc6Xl12g-all-code-is-slop-except-mine) 中用 **The Poteto Pyramid** 解释校验成本。优先把错误挡在代码结构和静态检查里，再用验证补足运行时行为和关键不变量。自然语言与人工审查留给需要判断的部分。这里将这个顺序用于交接。派工前检查依赖与文件范围，提交后运行验证，最后由主管核对原始产物与试用证据。
+
+| 主题 | 在本套件中的应用 |
+| --- | --- |
+| [100× 目标](https://x.com/poteto/status/2126754224843473374)与[实证要求](https://x.com/poteto/status/2127183911050690606) | 允许探索不同算法。报告同口径结果，区分挑战目标与实测收益 |
+| [Shift Left](https://x.com/poteto/status/2134680206749352047)、[工程清单](https://x.com/poteto/status/2130046873268334977)与[持续维护](https://x.com/poteto/status/2129302748898484386) | 复现纠错，提取约束，验证旧错会失败且正常输入仍通过 |
+| [复述问题](https://x.com/poteto/status/2104744961904394699)、[领域术语](https://x.com/poteto/status/2128224903812006072)与[自动化目标](https://x.com/poteto/status/2123159537016533493) | 先明确用户结果，再选择路径和可观察指标 |
+| [pstack 实践](https://x.com/poteto/status/2097732320606507506)、[避免集中式流程](https://x.com/poteto/status/2129382835240710394)与[开源技能](https://github.com/cursor/plugins/tree/main/pstack/skills) | 用小实验解决设计争议，按任务加载方法，主管只派所需岗位 |
+
+中文辅助阅读包括[演讲译文](https://x.com/leo_xiaolei/status/2120808164962525310)、[资料索引](https://x.com/boss_leo_liu/status/2130271276753457356)与[对话示例](https://x.com/SUOHA_AI/status/2129810628533440681)。[实验提示词](skills/dev-delegate/references/experiments.md)基于这些资料改写。岗位名、模型分档、跟进时间和签收流程为本仓库的设计。
+
+## 学术科研、论文写作与汇报技能
 
 > 以下 11 项科研写作与图表技能吸收并本土化自 [HKUSTDial/Supervisor-Skills](https://github.com/HKUSTDial/Supervisor-Skills)（科研主线技能及 `rebuttal-guidance` 遵循 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，`drawio-reconstruction` 遵循 MIT License），与 `shtu-slides` 共同覆盖「选题评估 → 文献调研 → 骨架规划 → 正文写作/润色 → 作图/重建 → 投稿前审稿 → Rebuttal → 学术汇报」全流程。
 
@@ -55,64 +109,10 @@
 
 ---
 
-## 快速上手
-
-### 1. 配置 `codex-cli` 的独立 Worker Profile（默认示例：`astra` 与 `sol`）
-按照新版 `codex-cli` 官方规范，Profile 使用位于 `~/.codex/`（或 `$CODEX_HOME/`）下的独立 `<name>.config.toml` 覆盖层文件（不再使用已废弃的 `[profiles.*]` 内联表写法）。你可以沿用默认的 `astra` / `sol` 命名，或在 `.agents/delegate.yaml` 中自由新增和绑定任意模型：
-
-**`~/.codex/astra.config.toml`**（用于只读调研、方案挑刺与独立 Code Review）：
-```toml
-model = "your-review-model"  # 替换为你实际用于调研与评审的模型名（如 gpt-6.3-astra）
-model_reasoning_effort = "high"
-```
-
-**`~/.codex/sol.config.toml`**（用于受控代码实现与轻量直派）：
-```toml
-model = "your-coding-model"  # 替换为你实际用于代码实现的模型名（如 gpt-6.2-sol）
-model_reasoning_effort = "medium"
-```
-> **推理强度建议（评审/调研 `high` + 编码 `medium`）**：架构权衡、根因排查与独立挑刺由 `high` 强度模型把关；编码 Worker 显式设为 `medium` 可防止隐式继承全局 `high` 配置，兼顾编码速度、Token 成本与契约服从度（避免在写业务代码或 UI 时“想太多、擅自加戏”）。
-*(调用时 `dev-delegate` 会通过 `codex exec --profile <name>` 自动叠加到基础 `~/.codex/config.toml` 之上；如果不拆独立 Profile 文件，也可以直接在目标项目的 `.agents/delegate.yaml` 中将 `profile` 置空并填写 `model` 字段。)*
-
-### 2. 安装 Skills
-直接通过 `skills` CLI 安装（支持全局安装或安装到当前业务仓库，兼容 Antigravity / Claude Code / Codex）：
-
-```bash
-npx skills add hollinlee/agent-dev-skills
-```
-
-### 3. 首次接入业务仓库（建立项目资产档案）
-刚装好 Skills 时，Superagent 还不清楚你这个业务仓库的**全局样式文件在哪、配置文件在哪、哪些是正式文档**。
-
-直接对当前对话的 Superagent 说一句话即可：
-> **“用 `dev-govern` 初始化当前项目，帮我扫描并登记现有的样式变量、全局配置、公共组件和正式文档。”**
-
-Superagent 会自动在你的业务仓库里生成并填好以下文件（只需首次接入时做一次）：
-- **`.agents/project-registry.yaml`（核心登记表）**：记录本项目的样式 Token 路径、配置中心路径、公共模块目录，以及允许存在的正式 `.md` 文档白名单。
-- **`.agents/delegate.yaml`**：将 `explore` / `critique` / `implement` / `quick` / `review` 映射到本机 `codex-cli` 的 Worker Profile 或具体模型（最多允许自动打回返修 2 轮）。
-- **`AGENTS.md` & `.gitignore`**：写入 Superagent 编排铁律与协作守则，并自动把存放施工草稿的 `.dev/` 加入 `.gitignore`。
-
----
-
-## 日常开发两条流转路径
-
-### 路径 A：完整契约流（新功能 / 重构 / UI 改版）
-1. **规划与方案预审**：让 Superagent 使用 `dev-plan` 规划需求 → 大模块可派 `dev-delegate --role explore` 只读摸底 → 起草 `plan.md` 并经只读 Worker 挑刺后向你汇报（**Human Gate 1**）。
-2. **受控实现与独立审查**：你确认方案后，Superagent 通过 `dev-delegate --role implement` 派发编码 Worker 实现（跨模块大需求可按互不重叠的文件分片 `--shard` 并发拉起多个 Worker 同时施工），全部完成后统一用 `dev-review` 执行确定性门禁 + 独立只读审查（≤2 轮小问题自动闭环，重大分歧或超限自动停机请示你）。
-3. **实测验收、文档对齐与无痕收尾**：你本地实际运行满意后（**Human Gate 2**），让 Superagent 收尾 —— 自动串接 **`dev-govern sync-check` → `dev-docs`（对照 `git diff` 原地整理白名单正式文档与资产登记表，删除/重写旧描述，杜绝“新实现旧文档”）→ `dev-govern finish --docs-synced`（或 `--no-doc-impact "<原因>"`）**，所有门禁校验通过后自动清空 `.dev/tasks/<id>/` 施工草稿。
-
-### 路径 B：轻量直派流（排查 Bug / 局部小修 / 定向改动）
-不需要走完整 `dev-plan` 时，Superagent 直接用 `dev-delegate` 指挥外部模型干活：
-1. **只读侦察（省主会话上下文）**：`dev-delegate --role explore` 派只读 Worker 排查调用链、定位根因或并行调研多个模块（支持 `--shard`）。
-2. **有界直派修改**：`dev-delegate --role quick --allowed-files "src/foo.ts"` 派编码 Worker 在限定文件内完成修改与秒级自验（支持 `--resume` 续接对话）。
-3. **按需复核**：改动完成后按需跑 `dev-delegate --role review` 独立把关。
-
----
-
 ## 本地测试
-
-本仓库所有脚本均基于 Python 3 标准库实现（零第三方依赖），运行全套单元与契约测试：
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
+
+测试在临时目录验证依赖、并行冲突、换人、过期回报、独立试用和清理条件。CLI 测试使用模拟进程，不消耗外部模型调用。

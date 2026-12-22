@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import argparse
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -242,22 +243,35 @@ def _complex_visual_svg_failures(cells_by_id):
     return failures
 
 
-def main() -> int:
-    if len(sys.argv) != 2:
-        print("Usage: check_drawio.py path/to/file.drawio", file=sys.stderr)
-        return 2
+def _page_models(document):
+    if document.tag == "mxGraphModel":
+        pages = [("1", document)]
+    elif document.tag == "mxfile":
+        pages = []
+        for index, diagram in enumerate(document.findall("diagram"), start=1):
+            label = f"{index} ({diagram.get('name')})" if diagram.get("name") else str(index)
+            models = diagram.findall("mxGraphModel")
+            if not models and (diagram.text or "").strip():
+                raise ValueError(
+                    f"page {label}: unsupported diagram payload; save as uncompressed XML"
+                )
+            if len(models) != 1:
+                raise ValueError(f"page {label}: expected one mxGraphModel")
+            pages.append((label, models[0]))
+        if not pages:
+            raise ValueError("mxfile has no diagram pages")
+    else:
+        raise ValueError(f"unsupported XML document root: {document.tag}")
 
-    path = Path(sys.argv[1])
-    if not path.exists():
-        print(f"missing: {path}", file=sys.stderr)
-        return 1
+    for label, model in pages:
+        roots = model.findall("root")
+        if len(roots) != 1 or roots[0].find(".//mxCell") is None:
+            raise ValueError(f"page {label}: expected a graph root containing mxCell elements")
+    return pages
 
-    try:
-        root = ET.fromstring(path.read_text(encoding="utf-8"))
-    except Exception as exc:
-        print(f"invalid XML: {exc}", file=sys.stderr)
-        return 1
 
+def _check_page(model):
+    root = model.find("root")
     cells = root.findall(".//mxCell")
     vertices = root.findall(".//mxCell[@vertex='1']")
     edges = root.findall(".//mxCell[@edge='1']")
@@ -274,7 +288,6 @@ def main() -> int:
         if "&lt;font" in value or "font style" in value:
             raw_html_leaks.append(c.attrib.get("id", "<no-id>"))
 
-    print(f"path: {path}")
     print(f"cells: {len(cells)}")
     print(f"vertices: {len(vertices)}")
     print(f"edges: {len(edges)}")
@@ -284,38 +297,36 @@ def main() -> int:
         print(f"warning: possible raw HTML/font leaks in cells: {', '.join(raw_html_leaks)}")
 
     layout_failures = []
-    model = root.find(".//mxGraphModel")
-    if model is not None:
-        page_width = _float_attr(model, "pageWidth")
-        page_height = _float_attr(model, "pageHeight")
-        vertices_with_geo = []
-        max_x = 0.0
-        max_y = 0.0
-        for cell in vertices:
-            geo = _geometry(cell)
-            if geo is None:
-                continue
-            vertices_with_geo.append((cell, geo))
-            max_x = max(max_x, geo[0] + geo[2])
-            max_y = max(max_y, geo[1] + geo[3])
+    page_width = _float_attr(model, "pageWidth")
+    page_height = _float_attr(model, "pageHeight")
+    vertices_with_geo = []
+    max_x = 0.0
+    max_y = 0.0
+    for cell in vertices:
+        geo = _geometry(cell)
+        if geo is None:
+            continue
+        vertices_with_geo.append((cell, geo))
+        max_x = max(max_x, geo[0] + geo[2])
+        max_y = max(max_y, geo[1] + geo[3])
 
-        if page_width and page_height and max_x <= page_width + 2.0 and max_y <= page_height + 2.0:
-            page_geo = (0.0, 0.0, page_width, page_height)
-            for cell, geo in vertices_with_geo:
-                cell_id = cell.attrib.get("id", "<no-id>")
-                if geo[2] == 0 and geo[3] == 0:
-                    continue
-                if not _inside(geo, page_geo, tolerance=2.0):
-                    layout_failures.append(
-                        f"{cell_id} is outside page: "
-                        f"cell=({geo[0]:.1f},{geo[1]:.1f},{geo[2]:.1f},{geo[3]:.1f}) "
-                        f"page=({page_width:.1f},{page_height:.1f})"
-                    )
-        elif page_width and page_height:
-            print(
-                "warning: pageWidth/pageHeight smaller than content bounding box; "
-                "skipping page containment check"
-            )
+    if page_width and page_height and max_x <= page_width + 2.0 and max_y <= page_height + 2.0:
+        page_geo = (0.0, 0.0, page_width, page_height)
+        for cell, geo in vertices_with_geo:
+            cell_id = cell.attrib.get("id", "<no-id>")
+            if geo[2] == 0 and geo[3] == 0:
+                continue
+            if not _inside(geo, page_geo, tolerance=2.0):
+                layout_failures.append(
+                    f"{cell_id} is outside page: "
+                    f"cell=({geo[0]:.1f},{geo[1]:.1f},{geo[2]:.1f},{geo[3]:.1f}) "
+                    f"page=({page_width:.1f},{page_height:.1f})"
+                )
+    elif page_width and page_height:
+        print(
+            "warning: pageWidth/pageHeight smaller than content bounding box; "
+            "skipping page containment check"
+        )
 
     layout_failures.extend(_semantic_containment_failures(cells_by_id))
     layout_failures.extend(_estimated_text_failures(vertices))
@@ -329,6 +340,28 @@ def main() -> int:
         return 1
 
     return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Check uncompressed Draw.io XML and each page's layout."
+    )
+    parser.add_argument("path", type=Path, help="Path to the .drawio file")
+    path = parser.parse_args().path
+    try:
+        document = ET.parse(path).getroot()
+        pages = _page_models(document)
+    except (OSError, ET.ParseError, ValueError) as exc:
+        print(f"invalid Draw.io file {path}: {exc}", file=sys.stderr)
+        return 1
+
+    print(f"path: {path}")
+    failed = False
+    for label, model in pages:
+        print(f"page: {label}")
+        if _check_page(model):
+            failed = True
+    return int(failed)
 
 
 if __name__ == "__main__":

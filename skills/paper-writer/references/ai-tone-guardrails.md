@@ -1,5 +1,4 @@
-<!-- Copy. Canonical lives at paper-polish/references/ai-tone-guardrails.md; edit the canonical,
-     then re-sync. scripts/check_shared_sync.py enforces parity. -->
+<!-- Copy. Edit paper-polish/references/ai-tone-guardrails.md first. Checked by tests/test_text_regression.py. -->
 
 # AI-tone guardrails and inflated-claim wordlist
 

@@ -87,7 +87,7 @@ For each stage, be explicit about:
 
 ## Quality Control Strategies
 
-Document at least three strategies. Reviewers scrutinize this heavily:
+Document the quality-control strategies actually used. Reviewers scrutinize this heavily:
 
 | Strategy | Method | When to Use |
 |----------|--------|------------|

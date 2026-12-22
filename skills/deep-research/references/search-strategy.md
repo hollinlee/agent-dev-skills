@@ -32,8 +32,7 @@ two rounds each sets the floor, with no ceiling: coverage decides.
 
 After the second round, run a blind-spot check:
 
-1. **Coverage**: does every sub-direction of the brief have three or more
-   works?
+1. **Coverage**: does every sub-direction of the brief have verified evidence, or a documented gap after targeted follow-up?
 2. **School check**: is any method school entirely absent?
 3. **Citation-chain check**: are the high-frequency works cited by the found
    papers themselves in the list?

@@ -110,9 +110,9 @@ def load_yaml(text: str) -> Dict[str, Any]:
     dispatch_dir = Path(__file__).resolve().parents[2] / "dev-delegate" / "scripts"
     if dispatch_dir.is_dir():
         sys.path.insert(0, str(dispatch_dir))
-        import codex_dispatch  # type: ignore
+        import dev_contract  # type: ignore
 
-        return codex_dispatch.parse_simple_yaml(text)
+        return dev_contract.parse_simple_yaml(text)
     return {}
 
 

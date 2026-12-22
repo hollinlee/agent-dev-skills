@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 
@@ -85,21 +86,33 @@ def main() -> int:
         )
         return 1
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [drawio, "-x", "-f", "png", "-s", "1", "-o", str(output_path), str(input_path)]
     try:
-        result = subprocess.run(cmd, text=True, capture_output=True)
-    except OSError as exc:
-        print(f"failed to start Draw.io CLI {drawio}: {exc}", file=sys.stderr)
-        return 1
-    if result.stdout:
-        print(result.stdout, end="")
-    if result.stderr:
-        print(result.stderr, end="", file=sys.stderr)
-    if result.returncode != 0:
-        return result.returncode
-    if not output_path.exists() or output_path.stat().st_size == 0:
-        print(f"export failed: {output_path}", file=sys.stderr)
+        if output_path.resolve() == input_path.resolve():
+            raise ValueError("output PNG path matches the input file")
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=output_path.parent) as directory:
+            staged_path = Path(directory) / "preview.png"
+            cmd = [drawio, "-x", "-f", "png", "-s", "1", "-o", str(staged_path), str(input_path)]
+            result = subprocess.run(cmd, text=True, capture_output=True)
+            if result.stdout:
+                print(result.stdout, end="")
+            if result.stderr:
+                print(result.stderr, end="", file=sys.stderr)
+            if result.returncode != 0:
+                return result.returncode
+            if not staged_path.is_file() or staged_path.is_symlink():
+                raise ValueError("Draw.io CLI did not create a PNG")
+            with staged_path.open("rb") as preview:
+                if preview.read(16) != bytes.fromhex("89504e470d0a1a0a0000000d49484452"):
+                    raise ValueError("Draw.io CLI output is not a PNG")
+                if preview.seek(0, os.SEEK_END) < 45:
+                    raise ValueError("Draw.io CLI output is an incomplete PNG")
+                preview.seek(-12, os.SEEK_END)
+                if preview.read() != bytes.fromhex("0000000049454e44ae426082"):
+                    raise ValueError("Draw.io CLI output is an incomplete PNG")
+            staged_path.replace(output_path)
+    except (OSError, ValueError) as exc:
+        print(f"export failed: {output_path}: {exc}", file=sys.stderr)
         return 1
     print(f"exported: {output_path}")
     return 0

@@ -1,0 +1,4 @@
+interface:
+  display_name: "论文正文写作"
+  short_description: "把研究材料与已核实的结果写成论文段落、章节或初稿，逐项核查事实和引用"
+  default_prompt: "请用 $paper-writer 根据我的实验记录起草结果部分，避免超出数据支持的结论。"

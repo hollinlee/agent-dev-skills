@@ -1,0 +1,4 @@
+interface:
+  display_name: "深度文献调研"
+  short_description: "围绕研究问题开展多视角文献检索，核验原文并综合争议和证据缺口"
+  default_prompt: "请用 $deep-research 围绕这个问题做文献综述，列出可核验的来源和仍有争议的结论。"

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "page", "role": "explore", "parallel": "discovery", "depends_on": [],
+    "goal": "查订单页实际发送的筛选、排序、分页参数", "accept": "给出调用点和第二页请求样例",
+    "reads": ["web/orders"], "writes": [], "resources": []
+  },
+  {
+    "id": "csv", "role": "explore", "parallel": "discovery", "depends_on": [],
+    "goal": "查导出字段及其下游解析器", "accept": "交付字段映射和已有兼容性用例",
+    "reads": ["server/export", "tests/export"], "writes": [], "resources": []
+  },
+  {
+    "id": "contract", "role": "plan", "depends_on": ["page", "csv"],
+    "goal": "定义筛选结果与导出范围的约定", "accept": "确定参数、字段顺序、错误语义和反例",
+    "reads": ["web/orders", "server/export"], "writes": [], "resources": []
+  },
+  {
+    "id": "layout", "role": "design", "depends_on": ["contract"], "parallel": "prepare",
+    "goal": "设计导出操作的交互和反馈", "accept": "描述窄屏、空数据、导出中和失败重试的状态",
+    "reads": ["web/orders", "DESIGN.md"], "writes": [], "resources": []
+  },
+  {
+    "id": "api", "role": "implement", "depends_on": ["contract"], "parallel": "prepare",
+    "goal": "实现完整筛选结果的 CSV 导出", "accept": "覆盖多页、转义和前导零",
+    "reads": ["server/export"], "writes": ["server/export/orders.py", "tests/export/test_orders.py"], "resources": ["db:fixture"]
+  },
+  {
+    "id": "ui", "role": "implement", "depends_on": ["layout"],
+    "goal": "按交互稿接入导出", "accept": "请求保留筛选与排序，错误后能重试",
+    "reads": ["web/orders"], "writes": ["web/orders/Export.tsx"], "resources": ["web:build"]
+  },
+  {
+    "id": "audit", "role": "review", "depends_on": ["api", "ui"], "parallel": "verify",
+    "goal": "审查整合版本的改动和测试", "accept": "提供回归位置与反例或明确审查覆盖面",
+    "reads": ["server/export", "tests/export", "web/orders"], "writes": [], "resources": []
+  },
+  {
+    "id": "use", "role": "trial", "depends_on": ["api", "ui"], "parallel": "verify",
+    "goal": "在同一构建从订单第二页导出并用目标工具打开文件", "accept": "筛选匹配 23 单，另 1 单不匹配。核对 23 个唯一 ID、排序、000123 及含逗号引号换行的备注",
+    "reads": [], "writes": [], "resources": ["browser:trial", "db:fixture"]
+  }
+]

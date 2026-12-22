@@ -1,0 +1,4 @@
+interface:
+  display_name: "科研配图设计"
+  short_description: "为动机图、方法总览图和实验结果图选择图形与布局，检查可读性和表达准确性"
+  default_prompt: "请用 $figure-designer 为这篇论文的 Figure 1 设计布局，说明读者应从图中看懂什么。"
