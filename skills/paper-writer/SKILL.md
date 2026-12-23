@@ -119,6 +119,18 @@ the claim, or delete it.
 
 ### Phase 3: Blueprint
 
+Before outlining a paper, try to tell a reader in two or three sentences
+what is hard to reconcile, what the work changes, and where the evidence
+holds. Use a documented constraint, trade-off or surprising observation.
+If the tension is speculative, pose the question. Claims about a field's
+consensus need sources that establish that consensus.
+
+For empirical work, pair each main claim with the comparison that could
+refute it. Locate the key baseline, setting, result and strongest exception
+in the Evidence Map. Give those tests space before secondary analyses.
+Try reading just the main figures, tables and captions. If that reading
+suggests a broader claim than the abstract, fix the discrepancy.
+
 Route by paradigm and section:
 
 | Case | Route |
@@ -130,9 +142,9 @@ Route by paradigm and section:
 
 For a full paper, produce a chapter blueprint as a working file: section,
 role, main judgment, evidence IDs, open gaps. For STEM work, check the logic
-chain end to end: limitations feed the key idea, the key idea raises the
-challenges, modules answer challenges one to one, contributions cover the
-modules. Broken links get fixed in the plan, never papered over in prose.
+chain end to end. Trace the problem to the design choices or study
+questions, then trace the proposed contribution to a specific test,
+derivation or artifact. Reserve the most detail for the actual contribution.
 
 All of this is internal. None of it appears in the deliverable.
 
@@ -148,7 +160,8 @@ Hard writing rules:
 1. **Never generate content from model memory.** Three legitimate origins
    only (user, retrieval, L0). Uncertain facts get verified through
    retrieval; verification failure means rewrite or delete, never tag.
-2. **Evidence level caps claim strength.** L1 supports anything; L2 supports
+2. **Evidence level caps claim strength.** L1 supports only what the
+   inspected material establishes. L2 supports
    directional summaries; L3 supports citation-level statements only; L4
    supports nothing.
 3. **No invented specifics.** The five red-flag families (scenarios,
@@ -156,14 +169,15 @@ Hard writing rules:
    omission beats plausible invention every time.
 4. **Separate real from planned results.** Confirmed results: "we observe",
    "results show". For planned work, state what will be tested. Attribute reported observations to their source and label preliminary observations only when supplied.
-5. **Never oversell for the author.** Without evidence: "may", "shows
-   promise for", "is expected to".
+5. **Never oversell for the author.** If a result is missing, state the
+   question or planned test. Hedging cannot supply a missing observation.
 6. **Each section does its own job, once.** Introduction makes the reader
    care, shows the gap, states the goal. Methods let another researcher
    reproduce. Results report observations without why. Discussion explains
    why, connects to prior work, admits limits. Conclusion answers the
-   Introduction. Abstract is a self-contained miniature written last. The
-   same finding appears in at most three sections.
+   Introduction and adds a bounded implication. Write the abstract last.
+   Revisit the central finding where it serves a different purpose, keeping
+   the comparison and its conditions intact.
 7. **No internal scaffolding in the output.** CER skeletons, paradigm calls,
    chain checks all stay silent.
 
@@ -230,10 +244,10 @@ Deliverable and prohibitions: references/prose-delivery.md.
 Do not wait for the user to hand over every reference. Sparse citation reads
 as an opinion piece and reviewers reject it.
 
-Reference density (guidance, not quota): a full Introduction typically weaves
-15-25 references; a single gap or background paragraph 3-6; Related Work
-15-30; Methods 3-8 (cited methods, datasets, protocols); Discussion 5-15; a
-full paper on the order of 20-40.
+Prioritize the original source for a method, the nearest competing work
+and evidence for disputed assumptions. Check for papers sharing a method
+name and duplicate preprint/proceedings entries. Cite the version that
+actually supports the sentence, preferring the published version when equivalent.
 
 **Search before drafting.** When retrieval is available, reuse verified
 sources across sections. Search uncovered claims by core terminology, method
@@ -280,3 +294,8 @@ If drafting reveals that the problem is not "how to write it" but "does the
 core claim hold", say so plainly in the delivery note and point to
 `pre-submission-reviewer` or `idea-evaluator`. Never write a defense for a
 claim the user's own data undermines.
+
+Reader and structure guidance adapted from Zhuang Liu (Princeton),
+[Writing Guide](https://github.com/zlab-princeton-internal/writing-guide)
+and [Figure & Table Guide](https://github.com/zlab-princeton-internal/figure-guide)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).

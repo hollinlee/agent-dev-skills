@@ -104,22 +104,18 @@ framework laid out in the Introduction:
 - Related Work is consistent with the Limitations cited in the
   Introduction.
 
-Inconsistency between sections is among the most common review
-findings. Check that every module name in the Introduction appears
-verbatim as a subsection title in the Methodology. Check that
-every contribution cited in the Introduction has a corresponding
-experiment that validates it.
+Follow each named idea into the relevant section and check its evidence.
+Specific question headings are fine if readers can locate the material.
 
 ## 7. Failure patterns
 
 | Pattern | Detection | Severity |
 |---|---|---|
-| Broken flowchart (Introduction) | One of the six paragraphs missing | CRITICAL |
+| Unsupported headline claim | No argument or evidence for the main contribution | CRITICAL |
 | Orphan contribution | Contribution has no section | CRITICAL |
 | Running example abandoned after Introduction | Search the Methodology and Experiments for the example; not found | MAJOR |
 | Leading text missing | A section or subsection opens with a dense paragraph | MAJOR |
 | Topic sentence absent | Random paragraph sampled; the point is not in the first sentence | MAJOR |
-| Module name mismatch | Methodology subsection titles differ from Introduction module names | MAJOR |
+| Module name mismatch | Inconsistent names make the mechanism ambiguous | MAJOR |
 | Related Work contradicts Limitations | Methods criticised in Introduction appear without critique in Related Work | MAJOR |
-| Paragraph over 10 lines | Length check | MINOR |
-| Paragraph under 2 sentences | Length check | MINOR |
+| Unfocused paragraph | Competing points or a fragment detached from its argument | MINOR |

@@ -11,8 +11,7 @@
 
 ## 1. Canonical structure
 
-A typical Introduction Paragraph 6 contains three or four numbered
-contributions:
+Choose only distinct contributions. These are possible roles for them:
 
 - **C1**: Problem formulation or setting (only for New Problem/Setting
   Papers) or a system or framework design (for Technique Papers).
@@ -27,7 +26,7 @@ Each contribution should be:
 
 - One to two sentences long.
 - Specific enough that removing it changes the paper's claim.
-- Mapped to a section number or set of section numbers.
+- Traceable to the part of the paper that delivers it.
 
 ## 2. Strong contribution phrasing
 
@@ -89,28 +88,24 @@ Every contribution references at least one section. Typical mapping:
 - C4 (optional: dataset, release, cross-domain transfer) -> Section 6
   or appendix.
 
-The mapping is explicit in the Introduction, for example
-"(Section 3.2)" or "(Sections 4-5)". If a contribution does not map
-to a section, either the section is missing or the contribution is
-overreach; fix accordingly.
+Keep the mapping internal if numbering is unsettled. Add section pointers
+when they help the reader locate evidence.
 
 ## 6. Pre-submission contribution audit
 
 Before submitting, run this quick audit on the Contributions
 paragraph.
 
-- [ ] Contribution count is 3 or 4.
+- [ ] Removing any item would lose a distinct contribution.
 - [ ] Each contribution fits one to two sentences.
 - [ ] Each contribution names a specific mechanism, result, or
   artefact.
-- [ ] Each contribution cites a section.
+- [ ] Any section numbers used point to the right material.
 - [ ] No contribution uses only vague phrases.
 - [ ] Every challenge from Paragraph 4 is addressed by a
   contribution.
-- [ ] Every claim in a contribution is delivered by the cited
-  section.
+- [ ] Each claim is delivered by the corresponding section.
 - [ ] No contribution overclaims beyond what the paper's experiments
   show.
 
-Failing any item is a MAJOR gap. Missing section-mapping for even
-one contribution is CRITICAL.
+Narrow unsupported claims before revising the presentation.

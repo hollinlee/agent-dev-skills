@@ -26,7 +26,7 @@ source.**
 
 | Level | Source | Can support | Cannot support |
 |---|---|---|---|
-| **L1 full text / data** | The user supplied the full paper, data, figures, or logs | any claim | none |
+| **L1 full text / data** | The user supplied the full paper, data, figures, or logs | observations and details directly verified there | untested settings or unsupported causal attribution |
 | **L2 abstract** | The user supplied an abstract, or retrieval returned one | research direction, headline findings | specific numbers, method steps, implementation detail |
 | **L3 metadata** | Retrieval returned title, authors, year, venue | "X et al. (Year) addressed Y" | method detail, performance numbers, limitation analysis |
 | **L0 field common knowledge** | Facts a practitioner accepts without citation, provided (a) removing the sentence does not weaken the argument and (b) it contains no specific numbers, names, or quantified comparisons | background framing statements | any claim with numbers, names, or comparisons |
@@ -45,7 +45,7 @@ drafting.
 ```markdown
 | ID | Source | Level | Supports | Cannot support | Planned use | Risk |
 |---|---|---|---|---|---|---|
-| E1 | user: results table, results/main.csv:12 | L1 | method detail, exact numbers | none | Results, Discussion | none |
+| E1 | user: results table, results/main.csv:12 | L1 | reported metric on the tested split | mechanism or generalisation to other splits | Results, Discussion | none |
 | E2 | retrieval: Author (2023), metadata | L3 | "addressed X using Y" | method steps, numbers | Related Work | metadata-only |
 | E3 | user: abstract fragment | L2 | direction of findings | specific numbers | Introduction | no numbers |
 ```
@@ -117,8 +117,8 @@ check each gate:
 |---|---|---|
 | D0 data boundary | data source, sample, splits explicit? | describe the experimental plan, not results |
 | D1 metric definition | metric and computation defined? | explain the metric's purpose, no effectiveness verdict |
-| D2 comparisons | baselines and ablations identified? | downgrade the contribution to design motivation |
-| D3 results provenance | numbers from user-confirmed real runs? | Draft mode: hedged phrasing ("preliminary results suggest"); Final mode: no effectiveness claims |
+| D2 comparisons | matched baseline for a comparison, control for an attribution? | restrict to observed values or the comparison actually supported |
+| D3 results provenance | numbers from user-confirmed real runs? | omit effectiveness claims in both modes until verified |
 | D4 contamination | planning numbers separated from real numbers? | keep planning data in tables marked as planning data, never in prose as results |
 | D5 conclusion boundary | conclusions limited to the tested conditions? | delete or bound the generalization |
 

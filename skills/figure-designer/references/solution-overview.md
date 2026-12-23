@@ -11,15 +11,21 @@
 
 ## 1. Why the Overview matters
 
-The Solution Overview figure sits at the top of the Methodology
-section (typically Figure 2 or the first figure of Section 3). Its
-job is to give a reader who skips prose a complete mental map of
-the method: what the inputs are, what the stages are, what the
-outputs are, and how components interact.
+For the main idea, draw the smallest path that explains what changes.
+Keep the input, decisive operation and consequence. Compare the same
+input under the baseline and proposed operation if that makes the
+difference obvious. Move routine preparation and optimization to a
+later diagram, pseudocode or appendix. Use the detailed layouts below
+when readers need to trace the implementation.
 
-A reader should be able to consult this figure at any point while
-reading the subsequent technical subsections and re-locate where
-they are in the method.
+For example, a teacher–student sketch can keep the two input views,
+the two predictions, the matching objective and the direction of the
+teacher update. Omitting crop parameters is harmless here. Dropping
+the update arrow would erase part of the mechanism.
+
+Use compact boxes, regular labels and thin dark arrows that span the
+gap between objects. Distinguish updates from data flow with a labeled
+line style. Remove decorative separators, shadows and repeated headings.
 
 ## 2. Paradigm A: Pipeline
 
@@ -115,10 +121,8 @@ arrows show data flow.
 - **Hierarchy visible**: colour, size, or position distinguishes
   levels (primary components larger; auxiliary components smaller
   or grey).
-- **Names match prose**: every component's name in the figure
-  appears verbatim in a methodology subsection title. If the figure
-  says "Hotspot Detector", the paper says "Section 3.2 Hotspot
-  Detector".
+- **Names match prose**. Use stable terms so a reader can locate a
+  depicted operation even when a subsection heading is phrased as a question.
 - **Inputs and outputs explicit**: the figure shows the overall
   input and output of the method at its boundary.
 

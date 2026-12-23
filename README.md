@@ -98,14 +98,36 @@ Lauren Tan（@poteto）在 [All Code Is Slop (Except Mine)](https://ai.engineer/
 | **`deep-research`** | 文献调研 | 综述级深度文献调查：冻结研究问题（RQs）→ 多对抗视角并行检索 → 两步引用核验 → MECE 分类综合与句内交叉对比 → 证据先行报告 |
 | **`tech-paper-template`** | 论文骨架 | 技术类 / 新问题类 Full Paper 逻辑骨架（7 格思考模板 + 4 项 CRITICAL 自洽检查 + 方法论大纲） |
 | **`benchmark-paper-template`** | 论文骨架 | Benchmark / Evaluation 类论文五支柱审计、六段式 Benchmark Intro 逻辑链、§2–§7 章节骨架与投稿前自查清单 |
-| **`intro-drafter`** | 正文写作 | 基于六段式内部脚手架直接产出可投稿级 Introduction 正文（15–25 篇核验引用、零占位符、去 AI 味；支持按需输出大纲） |
+| **`intro-drafter`** | 正文写作 | 用六个问题组织引言，交代真实困难、关键想法与有证据的贡献。按论证需要分段和引用，支持单独输出大纲 |
 | **`paper-writer`** | 正文写作 | 证据门控的论文正文写作（单段到整篇，覆盖 STEM 与非 STEM CER 范式）：强溯源 Evidence Map、防编造红线与独立上下文引用核验（可配合 `dev-delegate --role review`） |
 | **`paper-polish`** | 润色改写 | 忠于原意的学术语言润色：语法修复、证据强度措辞校准、去 AI 味、中文稿改写为投稿级英文，逐条标出可能触及科学含义的改动供确认 |
-| **`figure-designer`** | 科研作图 | 动机图（Figure 1）、方法总览图与实验结果图的范式选型、布局草图、配色/字号规范与通用视觉质检 |
+| **`figure-designer`** | 科研图表 | 设计与审查动机图、方法示意图、实验图和结果表，核对数据、图注、缩放后的可读性和版面 |
 | **`drawio-reconstruction`** | 图表重建 | 将论文图、架构图、流程图、幻灯片或 UI 截图高保真重建为可编辑 `.drawio` 文件（含 `check_drawio.py` / `export_drawio.py` / `crop_assist.py` 与批量校验脚本） |
 | **`pre-submission-reviewer`** | 投稿审稿 | 顶会审稿人视角 5 维全面体检（宏观逻辑、写作细节、英文语法、LaTeX 格式、图表质量 + AI 禁用词/破折号全扫，可配合 `dev-delegate --role review` 独立执行） |
 | **`rebuttal-guidance`** | 审稿申诉 | 基于条件说服模型 `P(Z\|X,Y)` 的逐条 Rebuttal 策略指导：审稿人心态聚类匹配、分 concern 策略优先级、证据指针与防防御性措辞检查 |
 | **`shtu-slides`** | 学术汇报 | **上海科技大学学术幻灯片（PPTX 幻灯片母版 + LaTeX Beamer）**：内置 10 套 PowerPoint / Keynote / WPS 母版版式与现代化 `shanghaitech.sty`，支持 `init` / `audit` / `build` 与跨端公式渲染 |
+
+### 从论文主张到图表证据
+
+以下做法改编自普林斯顿大学 Zhuang Liu 的 [Writing Guide 中文版](https://github.com/zlab-princeton-internal/writing-guide/blob/09252b89402e7c0ee8ae8d6e63168c9a10aa519a/README_CN.md) 和 [Figure & Table Guide 中文版](https://github.com/zlab-princeton-internal/figure-guide/blob/9efba2eb4b2bbfc72a6ae0563c2f147dbf2eee6e/README_CN.md)，两份原作均采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。本仓库将其整理为下列写作和审读方法。示例为本仓库自拟，字体、篇幅和排版以目标刊会要求为准。
+
+1. **动笔前先试讲。** 用两三句话说清楚读者遇到了什么困难、工作改变了什么、证据在哪些条件下成立。[引言](skills/intro-drafter/SKILL.md)先交代有依据的矛盾。[正文](skills/paper-writer/references/section-guidance.md)优先呈现能检验主张的对照和例外，结论再说读者据此能做什么判断。
+2. **遮住正文读图。** 先看[主图](skills/figure-designer/references/solution-overview.md)能否认出关键操作，再看[实验图表](skills/figure-designer/references/experimental-results.md)和图注能否复述比较对象、条件和发现。把复述与摘要逐项比对。原指南的[流程图取舍](https://github.com/zlab-princeton-internal/figure-guide/blob/9efba2eb4b2bbfc72a6ae0563c2f147dbf2eee6e/examples/compare_pipeline_cn.png)和[字号对照](https://github.com/zlab-princeton-internal/figure-guide/blob/9efba2eb4b2bbfc72a6ae0563c2f147dbf2eee6e/examples/compare_page_cn.png)可直接用于组内讨论。
+3. **改完再读一遍成稿。** [润色](skills/paper-polish/SKILL.md)时保留会改变结论的限定词。[投稿前检查](skills/pre-submission-reviewer/SKILL.md)时对照源文件与最终 PDF，复核图注、附录、引用和投稿摘要，按实际栏宽检查最小刻度。
+
+#### 这张表能支持“全面领先”吗？
+
+以下为模拟数据。三种方法在相同测试集上评估，每种设置测一次。延迟用同一设备、批大小 1 测量。粗体表示各列最优观测值，含并列。
+
+| 方法 | 12 GPU·h 准确率 ↑ | 24 GPU·h 准确率 ↑ | 两档预算下的单样本延迟 ↓ |
+| --- | ---: | ---: | ---: |
+| Baseline | 78.2% | **81.1%** | 17 ms |
+| Sparse | **79.4%** | 80.8% | **13 ms** |
+| Hybrid | **79.4%** | 80.5% | 19 ms |
+
+**结果段**可以写成“Sparse 在两档预算下的延迟均最低，为 13 ms。训练预算为 12 GPU·h 时，Sparse 与 Hybrid 的准确率并列最高。预算为 24 GPU·h 时，Sparse 的准确率比 Baseline 低 0.3 个百分点。”
+
+**结论**可以进一步指出，在这组观测中，若按 24 GPU·h 下的准确率选方法，会选 Baseline。若要求单样本延迟低于 15 ms，三个候选中只有 Sparse 满足。单次测量无法说明这个差距是否稳定。
 
 ---
 

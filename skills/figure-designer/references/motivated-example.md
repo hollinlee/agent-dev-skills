@@ -32,10 +32,10 @@ A two-panel or three-panel figure:
 
 - Panel 1 (top or left): the real input. Natural language query,
   image, sensor trace, or whatever the task takes.
-- Panel 2 (middle or centre): what a current method produces. The
-  incorrect output. Highlight the error with red.
-- Panel 3 (optional, right or bottom): what the paper's method
-  produces or promises. The correct output. Highlight with green.
+- Panel 2 (middle or centre): what a current method produces. Mark
+  the observed error with a direct label or callout.
+- Panel 3 (optional, right or bottom): the observed output of the proposed method.
+  Label a reference answer separately if the method has no output yet.
 
 ### When to use
 
@@ -133,6 +133,5 @@ seeing.
 
 ### Code snippets
 
-Generate syntax-highlighted code as a raster screenshot, then
-import into PowerPoint or Figma. Most code-highlighting tools
-(pygments-based, Carbon) export clean images.
+Keep code short and selectable. Typeset it directly or export vector
+text. Use a real screenshot only when the interface itself is evidence.

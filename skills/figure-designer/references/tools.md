@@ -19,6 +19,8 @@
 | Motivated Example (Figure 1) | PowerPoint | Figma | Mixed content: text, icons, code, arrows |
 | Solution Overview (pipeline, architecture, multi-layer) | draw.io | PowerPoint, TikZ | Need clear modular layout, aligned grids |
 | Experimental Results (bar, line, heatmap, scatter, etc.) | Matplotlib + Seaborn | TikZ + PGFPlots | Reproducible, scriptable, versioned |
+| Result table | LaTeX tabular generated from data | Native document table | Precise values, aligned headers and editable text |
+| Reproducible schematic | SVG or HTML with inline SVG | TikZ | Editable labels and vector export |
 | Schema or relation diagrams | draw.io | TikZ | Standard database diagram conventions |
 | Icons and logos | Figma | Iconfont, Flaticon | Clean vector editing |
 

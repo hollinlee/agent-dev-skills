@@ -86,6 +86,10 @@ judgment and the filling-in stay with the author.
 
 ## Conservative by default
 
+For a request for suggestions, leave the manuscript untouched. Quote the
+shortest relevant passage, offer a minimal edit and say what a reader
+might otherwise misunderstand. For a requested rewrite, deliver the text.
+
 Not every author wants a heavy rewrite. Often they want a grammatically clean,
 readable version of what they wrote.
 
@@ -127,6 +131,23 @@ searchable and restrained.
 
 See: references/section-conventions.md for per-section conventions and common
 faults.
+
+## Reader check
+
+Summarize each paragraph in one sentence. If it takes two unrelated
+claims, suggest a split. Cut redundant framing before cutting a condition,
+negative result or uncertainty. Prefer an existing term when a new acronym
+would appear only once. Check first definitions, capitalization, hyphenation
+and metric names again in captions and appendix text within scope.
+
+Treat “widely believed” as a factual claim. Without evidence of prevalence,
+flag it for the author. For example, if a study tests whether more samples
+help, suggest “We test whether more samples improve accuracy.” Removing an
+assertion about the field changes the claim, so disclose that change.
+
+These editing checks adapt Zhuang Liu (Princeton),
+[Writing Guide](https://github.com/zlab-princeton-internal/writing-guide)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 
 ## Calibration: do not let the author overclaim
 

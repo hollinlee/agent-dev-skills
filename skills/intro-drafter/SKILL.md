@@ -10,18 +10,10 @@ license: CC-BY-NC-SA-4.0
 
 ## Overview
 
-The Introduction is the compressed version of the entire paper. In one and a
-half to two pages it must state the research object, why the problem
-matters, why existing work falls short, what the paper contributes, and how
-the contributions map to sections. Reviewers decide whether to keep reading
-by the end of the Introduction, so the logical throughline has to be
-airtight.
-
-This skill is a **prose generator**, not an outline generator. It takes a
-small set of inputs (research area, limitations, key idea, challenges,
-solution overview, optional references) and produces **six paragraphs of
-real Introduction prose**. The six-paragraph flowchart works underneath as
-an internal scaffold and never appears in the output.
+Write an Introduction that lets a reader explain the problem, why it
+persists and what the paper contributes in two or three sentences.
+Use the six parts below to plan. Combine or split paragraphs to fit the
+actual argument, evidence and venue.
 
 The delivered text must read as if a researcher wrote it: flowing
 paragraphs, no inline tags, no "Paragraph 1: Background" headings, no
@@ -82,21 +74,23 @@ distinction and worked examples from Alpha-SQL, AFlow, and LEAD.
 - **New Problem/Setting paper**: the contribution is the problem
   formulation itself; Paragraph 3 is load-bearing.
 
-### Step 2: plan the six paragraphs (internal)
+### Step 2: plan the argument (internal)
 
 See: references/flowchart.md for each paragraph's purpose, writing points,
 and common failures.
 
-For each paragraph, settle: its purpose; two to four concrete writing
-points drawn from the user's inputs; and its gaps (what the inputs do not
-yet cover). Gaps are reported to the user after the prose, never inside it.
+Before revealing the solution, show a real difficulty. Which requirement
+does an existing approach miss, which goals compete, or which observation
+challenges a documented assumption? Cite evidence for a claim of consensus.
+If the material only establishes an open question, ask it directly.
 
 1. Background and motivation; running example; why the problem matters.
 2. Limitations of existing work (at most three).
 3. Problem essence and goal; hard constraints explicit.
 4. Key challenges (at most three).
-5. Solution overview; one module per challenge.
-6. Contributions (three or four, each mapping to a section).
+5. High-level idea and how it addresses the obstacles. Defer tool versions,
+   hyperparameters and unfamiliar notation unless they define the problem.
+6. Distinct contributions, each traceable to its supporting section or data.
 
 ### Step 3: the running example (internal)
 
@@ -114,24 +108,24 @@ a real case from your experiments or deployment?"
 See: references/contribution-patterns.md for strong versus weak
 contribution patterns.
 
-Verify silently: the running example from Paragraph 1 reappears in
-Paragraph 5 or 6; every challenge answers a limitation or a hard
-constraint; the goal aligns with contribution 1; challenges map one-to-one
-to modules; contributions number three or four, each tied to a section,
-none of them vague ("extensive experiments" is not a contribution).
+When a running example exists, return to it when explaining the solution.
+Check that Figure 1 shows the same case if it illustrates that example.
+Trace each challenge to a limitation or constraint and each contribution
+to a response and its evidence. One idea can resolve multiple challenges.
+If a single finding carries the paper, state it plainly in prose.
 
 A failed check is fixed in the plan before any prose is written. Never
 write around a broken chain.
 
 ### Step 5: write the prose
 
-Six flowing paragraphs, under these disciplines:
+Write flowing paragraphs under these disciplines:
 
 - **No paragraph labels in the output.** Natural transitions carry the
   structure ("Despite this progress, ...", "In this work, we ...", "We
   summarise our contributions as follows.").
-- **Each paragraph is one block**, roughly 100-250 words, weighted by the
-  paper type (see references/paper-types.md).
+- **One point per paragraph.** Use the lengths in references/paper-types.md
+  as examples. Keep the names readers will need again.
 - **Citations**: numeric citation-sequence, `[1]`, `[2]`, ... by first
   appearance. Prioritize support for each substantive claim. Citation density varies with the topic and carries no minimum. Search under alternative keywords while a specific claim needs evidence and retrieval is producing relevant sources. A claim whose
   source cannot be found is rewritten to drop the need, never tagged. The
@@ -160,7 +154,7 @@ severity labels. Nothing useful to say means no note at all.
 
 ## What the user receives
 
-- Six paragraphs of Introduction prose separated by blank lines, citations
+- Introduction paragraphs separated by blank lines, citations
   as `[1]`, `[2]`, ...
 - A References list right after the prose, when citations are present.
 - Optionally, one one-to-three-line plain note.
@@ -204,3 +198,7 @@ through that skill's references when finer wording support is needed.
 Follow an explicit language request first; a named Chinese journal or
 Chinese thesis means Chinese prose; otherwise default to English. Never
 infer the output language from the language of the user's message.
+
+Motivation and contribution guidance adapted from Zhuang Liu (Princeton),
+[Writing Guide](https://github.com/zlab-princeton-internal/writing-guide)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).

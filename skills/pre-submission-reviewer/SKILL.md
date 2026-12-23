@@ -55,7 +55,11 @@ via `dev-delegate --role review` using a configured read-only worker.)*
 
 ### Step 0: paradigm and venue fit
 
-Before the dimensional review, settle two things.
+When available, inspect the compiled PDF alongside the source, bibliography
+and appendix. Before reading the body, infer the central finding from the
+key exhibits and their captions alone. Compare it with the abstract and
+introduction. Record the exact missing condition or contradictory number.
+State which artifacts were available and leave unobservable checks open.
 
 **Paradigm**, judged by research method, because what counts as a
 severe problem differs by paradigm:
@@ -104,16 +108,16 @@ Self-contained rule, Leading Text rule, and Running Example rule.
 
 Check:
 
-- Introduction flowchart is intact (Background, Limitations, Goal
-  or Key Idea, Challenges, Methodology, Contributions).
-- Contributions map one-to-one with methodology modules and with
-  section numbers.
+- Can the reader explain the problem, the obstacle and the main
+  contribution in two or three sentences? Check whether an alleged
+  consensus or failure of prior work has direct support.
+- Trace each contribution to a section and to evidence appropriate
+  for the claim. Treat the six-part introduction as a diagnostic aid.
 - Experiments validate the paper's main claims, not tangential
   ones.
 - Related Work covers the necessary prior art.
-- Running example is consistent across Introduction, Methodology,
-  Experiments.
-- The headline result's attribution is isolated: an ablation
+- Where a running example is used, the same case appears consistently.
+- When a result is attributed to a component, check whether an ablation
   separates the core mechanism from peripheral factors (a routing
   step, post-processing, a stronger base model, favorable samples).
   No such ablation: flag "attribution unverified" as MAJOR.
@@ -121,7 +125,8 @@ Check:
   earn (usually "improves"); "state-of-the-art" needs the benchmark
   and conditions; "we are the first" gets checked or flagged.
 
-Every break in the chain is CRITICAL.
+Distinguish a missing basis for the central claim from an unconventional
+structure. Only the former blocks submission on logical grounds.
 
 **Retrieval-grounded checks** (when the environment has a
 literature-search capability: a scholarly tool, web search over
@@ -151,9 +156,12 @@ Check:
 
 - Every paragraph has a topic sentence.
 - Paragraphs transition smoothly; no orphan paragraphs.
-- Paragraphs are not over 10 lines; split if so.
+- Each paragraph can be summarized in one sentence. Split competing
+  points and merge fragments where it improves comprehension.
 - No repeated or redundant passages.
 - Abstract covers problem, method, result.
+- Conclusion adds an implication, interpretation or open question
+  beyond the abstract. Check limitations against observed failures.
 
 ### Step 3: Dimension 3 English grammar review
 
@@ -184,23 +192,33 @@ Check:
 - Citations use the correct command and the non-breaking tilde
   (for example, `ResNet~\cite{X}`, never `ResNet\cite{X}`).
 - Labels use underscores, not spaces or hyphens.
-- Vector figure format; no raster.
-- Page-limit compliance.
+- Cross-check every appendix pointer and any repeated metric, split,
+  name or value against the final text. Look for isolated floats,
+  stranded lines and large gaps in the main paper and appendix.
+- Check page limits, anonymity and AI disclosure against the applicable
+  venue, year and track when known. Distinguish verified requirements
+  from style suggestions. Check visible author notes and, if supplied,
+  public source bundles for internal comments or stale drafts. Compare
+  any supplied submission abstract with the PDF after expanding macros.
 
 ### Step 5: Dimension 5 Figure quality review
 
 See: references/forbidden-patterns.md for chartjunk patterns and
 the full figure-quality checklist.
 
-For each figure:
+For each relevant figure or table:
 
-- Vector format.
-- Font size large enough post-scaling.
-- Colour-blind-safe palette; dual encoding.
-- Self-contained caption with a finding in the first sentence.
-- No chartjunk.
-- Motivated example is concrete and failure-revealing.
-- Solution overview has labels matching section titles.
+- In the compiled PDF at 100%, compare ticks, legends and annotations
+  to caption text. Check alignment, clipping and distance to the first
+  discussion. Inspect actual export content when possible.
+- Keep plots and labels vector where supported. Preserve native raster
+  samples. Check grayscale distinctions and scales across panels.
+- Verify the caption's finding or mechanism against the panel, units,
+  baseline and uncertainty. Locate the corresponding text reference.
+- Recompute column leaders with the correct metric direction. Inspect
+  ties, precision and unequal conditions before judging emphasis.
+- Trace the central operation in the overview. Check that qualitative
+  evidence shows real inputs and outputs, including relevant failures.
 
 ### Step 6: Banned-vocabulary and em-dash scan
 
@@ -241,10 +259,9 @@ Emit the review in the Output format below.
 
 ## Severity taxonomy
 
-- **CRITICAL**: blocks submission. Example: contributions do not
-  map to sections; introduction flowchart broken; no real-world
-  running example; raster figure in final draft; missing key
-  baseline; page-limit violation.
+- **CRITICAL**: blocks submission. Examples include an unsupported
+  headline claim, a table contradicting the central result, a missing
+  baseline essential to that result, or a verified page-limit violation.
 - **MAJOR**: reviewers will flag in first round. Example:
   topic-sentence absent from 3+ paragraphs; em-dash in 5+ places;
   banned AI-tone word in 3+ places; Table 1 comparison missing;
@@ -327,3 +344,10 @@ and the delivered review stays free of internal checking rituals.
 
 ### Submission recommendation
 - <Ready to submit | Needs 1-2 days more work | Needs major revision before submission>
+
+## Sources
+
+Reader, figure and final-file checks adapted from Zhuang Liu (Princeton),
+[Writing Guide](https://github.com/zlab-princeton-internal/writing-guide)
+and [Figure & Table Guide](https://github.com/zlab-princeton-internal/figure-guide)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).

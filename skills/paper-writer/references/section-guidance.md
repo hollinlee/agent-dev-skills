@@ -16,16 +16,20 @@ discipline applies throughout; this file adds the per-section form.
 
 ## 1. Abstract
 
-Aim for 200-250 words. Structure: one sentence stating the problem and its
-importance; one on the limitation of prior work; one on the key idea or
-contribution; two to three on the method at a high level; two on the main
-results (qualitative if no numbers were given); one on the significance.
+Stay within the venue limit. State the problem and the specific obstacle,
+the key move, and the strongest supported finding with its decisive
+condition. Cut implementation details first. A reader should be able to
+repeat the contribution without decoding a list of newly named modules.
 
 No citations in the abstract. No undefined acronyms. Any name introduced
 (framework, dataset, model) must appear again in the paper. No superlatives.
 Write it last.
 
 ## 2. Related Work
+
+If the venue allows, place this section just before the conclusion when
+readers can go straight from the motivation to the method. Move essential
+background earlier when the method would otherwise be hard to follow.
 
 Organize as themes, not as a chronological list. Two to four themes is
 typical. For each theme: state the line of work, name two to four
@@ -39,9 +43,9 @@ this paper sits.
 
 ## 3. Methods
 
-Open with a one-paragraph overview: name the framework (one sentence), state
-the pipeline (one to two), list the modules (one per module). This paragraph
-mirrors the Introduction's solution overview.
+Open with the transformation that matters. Trace an input through the
+decisive operation to its output. For a short algorithm, consider a few
+lines of reproducible pseudocode drawn from the supplied implementation.
 
 For each module, a subsection that states its purpose (which challenge it
 addresses), describes the technical mechanism, optionally walks the paper's
@@ -60,28 +64,23 @@ inline.
 Open with a brief paragraph naming the evaluation setup (datasets, baselines,
 metrics), using only values the user actually gave.
 
-For each result, follow describe-then-interpret: first state what was
-observed (the number, the comparison, the trend), then what it means (which
-challenge it resolves, which hypothesis it supports, which baseline it beats
-and why).
+Lead with the comparison that tests the main claim. Name the metric,
+baseline and setting, point to the relevant panel or table cells, and
+report any reversal that changes the conclusion. Missing values do not
+establish a direction or a margin. Keep explanations for Discussion unless
+the venue combines the two sections.
 
-Never invent numbers. If a result calls for a value the user did not give,
-write qualitatively ("outperforms prior baselines by a substantial margin,
-with exact values in the results table") and name the actual table from the
-user's materials; if no such table exists yet, say so in the delivery note
-rather than inventing a reference.
-
-Keep observation and inference distinct: "we observe X" versus "this suggests
-Y". Never collapse the two.
+For visual generation, pair scores with actual outputs for matched inputs.
+Include documented failures and describe how examples were selected when
+known. A case illustrates what happened there. Frequency needs separate data.
 
 ## 5. Discussion
 
 The Discussion is where the paper earns its venue tier. Three layers:
 
 1. **Mechanism**: explain why the results are what they are, connected to the
-   paper's key idea. If the user gave a mechanism hypothesis, develop it; if
-   not, propose the most plausible mechanism consistent with the observed
-   results and label it plainly as a working hypothesis.
+   paper's key idea. Label an author's untested explanation as a hypothesis.
+   If the mechanism is unknown, say what the comparison leaves unresolved.
 2. **Connection to prior work**: relate the findings to the limitations of
    prior work. Cite specifically where the user supplied references;
    otherwise search with the session's literature capability, and if nothing
@@ -101,12 +100,10 @@ that level of proof.
 
 ## 6. Conclusion
 
-One to two paragraphs. First: restate the problem and what the paper
-contributed (one sentence each for key idea, methodology, main result).
-Second: two or three concrete next steps or open questions.
-
-Do not summarise section by section. Do not introduce new material. Do not
-repeat the Abstract.
+Answer the opening question. Then ask what the reader can now decide
+or which specific uncertainty remains. Compare with the abstract and
+keep a supported implication, boundary or next question that adds something.
+Leave new empirical claims out.
 
 ## 7. Future Work (when separate from the Conclusion)
 

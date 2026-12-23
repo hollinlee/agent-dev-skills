@@ -18,13 +18,12 @@ Background + Running Example
    -> Limitations (at most 3)
       -> Problem Essence + Our Goal
          -> Key Challenges (at most 3)
-            -> Solution Overview (one module per challenge)
-               -> Contributions (3 to 4, each mapped to a section)
+            -> Solution Overview (explain which idea addresses each challenge)
+               -> Contributions (each mapped to supporting material)
 ```
 
-Every arrow must hold. If any arrow breaks, the Introduction reads as
-a list of disjointed claims rather than a single argument. Reviewers
-notice this and score down.
+The numbered paragraphs below illustrate one arrangement. Counts and
+lengths are examples. Preserve the reasoning when combining stages.
 
 ## 2. Paragraph 1: Background and Motivation
 
@@ -41,8 +40,7 @@ running example.
 - Include a specific running example, ideally with an accompanying
   figure (Figure 1). The example should be self-contained and show
   the problem's complexity in under 30 seconds of reading.
-- Cite three to five recent real applications or deployments as
-  evidence of importance.
+- Cite directly relevant evidence for claims of adoption or impact.
 - One paragraph, approximately 150-200 words.
 
 ### Common failures
@@ -137,18 +135,15 @@ of prior work from solving the problem.
 
 ### Purpose
 
-Present the paper's methodology at a high level, with a one-to-one
-mapping between the challenges in Paragraph 4 and the modules or
-components introduced here.
+Explain at a high level how the idea addresses the challenges.
 
 ### Writing points
 
 - Start with a one-sentence topic sentence naming the solution
   framework.
 - For each challenge, name the module that addresses it.
-- Explicit one-to-one mapping; if a module addresses two challenges,
-  say so.
-- Methodology section numbers are forward-referenced in parentheses.
+- If a module addresses two challenges, explain both links.
+- Use forward references only when the sections are known.
 - One paragraph, approximately 150-200 words.
 
 ### Common failures
@@ -162,8 +157,8 @@ components introduced here.
 
 ### Purpose
 
-Summarise the paper's contributions in three or four numbered bullets,
-each mapped to a section or set of sections.
+State the contributions concisely in prose or a short list. Use only
+the categories below that describe distinct, supported advances.
 
 ### Writing points
 
@@ -176,8 +171,7 @@ each mapped to a section or set of sections.
     theoretical results, or data structures).
   - C4: Comprehensive experimental evaluation with specific
     highlights (not vague claims).
-- Each contribution cites a section: "(Section 3.2)" or "(Sections
-  4-5)".
+- Check where each contribution is delivered. Cite sections when useful.
 - No single contribution is a vague phrase like "extensive
   experiments".
 - One paragraph or a numbered list; approximately 100-150 words.
@@ -196,8 +190,7 @@ each mapped to a section or set of sections.
   padded.
 - **Stage 3 pitfall**: goal is unclear; reader cannot say in one
   sentence what the paper tries to do.
-- **Stage 4 pitfall**: more challenges than modules, or challenges
-  invented to justify modules rather than derived from the problem.
+- **Stage 4 pitfall**: challenges invented to justify modules.
 - **Stage 5 pitfall**: module names do not appear in Paragraph 6's
   contributions, so the reader loses track.
 - **Stage 6 pitfall**: contributions include items the paper does not

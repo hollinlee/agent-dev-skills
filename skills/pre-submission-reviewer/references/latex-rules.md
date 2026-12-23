@@ -13,9 +13,8 @@
 
 ## 1. File organisation
 
-A multi-section paper should split content into files under a
-`sections/` directory, with `main.tex` using `\input{sections/...}`.
-Typical structure:
+Trace the active main file and any included files. One file and
+multiple files are both valid. A split project might use:
 
 ```
 sections/
@@ -27,9 +26,7 @@ commands.tex
 bibfile.bib
 ```
 
-A monolithic `main.tex` with everything inline is acceptable for
-very short papers but harder to version-control across multiple
-authors.
+Confirm the compiled PDF comes from the version being reviewed.
 
 ## 2. Macro definitions
 
@@ -65,13 +62,14 @@ Multiple citations go inside one command:
 Artificial Intelligence~\cite{xxxx, yyyy, zzzz}
 ```
 
-Rule L2: follow the venue's citation style. ACL uses natbib with
-`\citep` for parenthetical and `\citet` for textual. Data
-management venues (SIGMOD, VLDB) use IEEE or ACM numeric styles.
-Convert before submission.
+Rule L2: follow the venue's citation style. With author-year natbib,
+remove the citation mentally. If the sentence loses its subject, use
+`\citet`. If it remains grammatical, `\citep` usually fits. Check
+the rendered sentence.
 
-Rule L3: bib entries must include conference name, year, pages,
-authors, title. Pull from DBLP for correctness.
+Rule L3: verify title, authors, venue, year and any required fields
+against the cited version. Check duplicate keys, duplicate works under
+different keys, similarly named methods and preprint/publication pairs.
 
 ## 4. Labels and references
 
@@ -95,16 +93,16 @@ Rule L6: every figure and table must have a caption. Captions
 describe the finding, not just the setup, especially for
 experimental figures.
 
-Rule L7: default placement is top of page (`[t!]`). If the figure
-does not fit at the top, `[b!]` (bottom) is acceptable. Inline
-`[h]` placement rarely works; let LaTeX decide.
+Rule L7: follow the template's caption and float rules. Keep related
+panels aligned and check spacing in the final PDF.
 
-Rule L8: figures use vector formats (PDF, EPS, SVG). Never insert
-PNG or JPG screenshots in the final paper; pixelation appears on
-zoom.
+Rule L8: check that plots and diagrams retain vector detail where
+supported. Native photographs, screenshots and generated samples
+can remain raster. Check their resolution at the inserted size.
 
-Rule L9: always reference the figure or table in prose before it
-appears. "Figure 2 shows..." is the canonical pattern.
+Rule L9: locate each exhibit's text reference. Aim for about half a
+page or less between a result and its first discussion when feasible.
+An introductory figure may precede its reference.
 
 ## 6. Equations
 

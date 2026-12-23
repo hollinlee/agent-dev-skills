@@ -1,127 +1,60 @@
-# Experimental Results figure design
+# Experimental results
 
-## Table of contents
+## Choose the representation by the question
 
-1. Chart-type decision matrix
-2. Self-containment rule
-3. Scientific encoding rule
-4. Highlight Ours rule
-5. Honest axes rule
-6. Canvas sizing and style consistency
-7. Tool recommendations
-
-## 1. Chart-type decision matrix
-
-| Chart type | When to use | Design notes |
+| Reader's question | Form | Check |
 |---|---|---|
-| Grouped bar | Multi-method comparison on multi-benchmark results | Ours in a bold dark colour; baselines in neutral grey; value labels on top of bars |
-| Line | Parameter sensitivity, training curves, trends over time or scale | Distinct colour + line style + marker combination per method (for example solid-circle, dashed-square, dotted-triangle); works in black and white |
-| Heatmap | Correlation matrices, attention visualisation, method-per-benchmark matrices | Continuous colour scale such as Viridis or Blue-White-Red; label each cell with the numeric value |
-| Scatter | Efficiency versus effectiveness trade-off | X axis efficiency metric, Y axis effectiveness metric; annotate each point with the method name; Ours in upper-right if the trade-off favours the paper |
-| Box plot | Distribution of results across multiple runs | More honest than reporting only the mean; shows variance |
-| Radar | Multi-dimensional capability comparison | Useful when comparing methods across several capability axes simultaneously |
+| Which method leads at each budget, and by how much? | Compact table or aligned dot plot | Include the strongest comparator and any reversals. |
+| How does a metric vary with an ordered parameter? | Line plot with measured points | Keep the true horizontal spacing and mark log transforms. |
+| How large are the absolute quantities? | Rectangular bars from zero | Switch to dots for small differences near a large baseline. |
+| Which points trade cost for quality? | Scatter plot | Label cost units and desirable directions. Keep dominated points visible. |
+| Where are errors concentrated? | Heatmap | Use a sequential scale for magnitude, a diverging scale around a meaningful reference, and a labeled color bar. |
+| How stable are repeated runs? | Individual observations, intervals or distribution plot | Identify the sampling unit, run count and interval definition where supplied. |
+| What changes in the outputs? | Matched input and output grid | Use the same input, crop and display scale, label methods and show relevant failures. |
 
-If none of these match the story, step back and ask whether the
-experiment is well-designed; a story that fits no chart type often
-has no clear conclusion.
+Start line and scatter plots slightly wider than tall unless scale or
+geometry dictates otherwise. Choose round tick intervals that retain the
+useful range. Use faint dashed guides if they help read values. Preserve
+series identity across panels with the same markers and colors. Avoid
+giving one method extra visual weight when leadership changes.
 
-## 2. Self-containment rule
+## Typeset a comparison table
 
-Every experimental figure must be readable without the paper
-surrounding it. This means:
+- Group only comparable settings. Show units, metric direction and
+  evaluation conditions. Distinguish missing entries from zero and say
+  what the missing marker means.
+- Omit vertical rules by default. Use a few horizontal rules at meaningful
+  group boundaries, enough row spacing, consistent widths for similar
+  metrics and headers centered over their values. Align decimal places.
+- Choose precision from measurement quality and the comparison. Compare
+  underlying values before rounding. If rounding conceals a meaningful
+  difference, show sufficient justified precision or explain it. Never
+  imply a unique winner from indistinguishable displayed values.
+- Emphasize only the best comparable entries in each metric, respecting
+  whether lower or higher is better. Treat ties consistently. Leave
+  descriptive columns unranked. Boldface alone carries no significance test.
 
-- Every axis has a label with units.
-- Legend names every series that appears.
-- Caption's first sentence states the figure's main finding, not
-  just the setup. Example: "Figure 5: Performance comparison on
-  BIRD benchmark. Our method consistently outperforms all baselines
-  across model sizes."
-- Abbreviations used inside the figure are defined either in the
-  caption or inline.
+### Worked example with illustrative data
 
-## 3. Scientific encoding rule
+| Method | Accuracy (%) ↑ | Latency (ms) ↓ |
+|---|---:|---:|
+| Full search | **84.0** | 46 |
+| Shortlist | **84.0** | **21** |
+| Early exit | 82.5 | **21** |
 
-Avoid chartjunk. Do not use:
+Caption for this example: “Shortlisting matches the highest reported
+accuracy and ties early exit for the lowest latency on the test split.
+All three methods ran on the same device at batch size one. Bold entries
+mark the best observed values in each column, including ties.”
 
-- 3D bar charts.
-- Background gradients.
-- Cross-hatch patterns for decoration.
-- Multiple overlapping legend keys.
-- Distorted aspect ratios that exaggerate small differences.
+These conditions belong to this example only. With actual data, confirm
+the setup before comparing latency, and distinguish equal reported
+scores from a statistical equivalence claim.
 
-Use dual encoding. Every series is distinguished by at least two
-visual channels (colour and shape, or colour and line style). A
-reader who prints the paper in black and white should still be
-able to tell curves apart.
+## Reproduce the result
 
-## 4. Highlight Ours rule
-
-If Ours dominates the baselines, distinguish it visually:
-
-- Dark or saturated colour versus neutral grey for baselines.
-- Bold outline or marker size larger than baselines.
-- Always appear in a consistent position (for example rightmost
-  column in bar charts, top of the legend).
-
-If Ours does not dominate (for example if the paper is a benchmark
-or evaluation paper where the point is that no method dominates),
-do not artificially highlight one method; let the reader see the
-parity.
-
-## 5. Honest axes rule
-
-- Y axis minimum should be chosen honestly. If all methods score
-  between 60 and 80 percent accuracy, starting at 0 makes
-  differences invisible; starting at 59 exaggerates them.
-  Reasonable start: 55 or 50 percent, with an axis break
-  explicitly shown if necessary.
-- Never truncate the top of the Y axis without indication.
-- Log scales are appropriate when dynamic range spans multiple
-  orders of magnitude; always label the scale as log.
-- Error bars or confidence intervals should appear when multiple
-  runs exist; report the methodology in the caption.
-
-## 6. Canvas sizing and style consistency
-
-### Canvas sizing
-
-Matplotlib defaults are designed for standalone viewing, not for
-LaTeX papers. Use a small canvas (roughly 150x100 points) so that
-fonts and lines scale up to readable size when inserted into a
-column.
-
-### Style consistency
-
-Create a `plot_utils.py` script early in the project. Define:
-
-- A palette (for example a 6-colour ColorBrewer qualitative scheme
-  with Ours = index 0).
-- Line widths (for example 1.5pt for data, 0.8pt for grid).
-- Font sizes (for example 9pt title, 8pt tick labels).
-- Figure dimensions per figure type.
-
-Every experimental figure imports from this script. The result is
-visual consistency across the paper, which reviewers register
-subconsciously as professionalism.
-
-## 7. Tool recommendations
-
-### Primary: Matplotlib or Seaborn
-
-- Code-generated; fully reproducible; version-controllable.
-- Can be scripted from experiment outputs without manual editing.
-- Scales to many figures with consistent styling.
-
-### Secondary: TikZ or PGFPlots
-
-- LaTeX-integrated; matches paper typography exactly.
-- Higher initial cost but cleanest visual integration.
-- Preferred by journals that expect LaTeX-native figures.
-
-### Avoid
-
-- Excel charts inserted as images. Quality is poor; styling is
-  inconsistent; impossible to regenerate from updated data.
-- Hand-edited plots (open the Matplotlib output in Illustrator and
-  edit). One-off success, zero reproducibility; the next reviewer
-  round will require regeneration from scratch.
+Generate tables and plots from the same recorded inputs. Keep the mapping
+between method IDs and displayed names, precision, units, colors and
+markers in one place. Before export, check a best value, a tie or exception
+and a missing cell against the raw data where present. Recheck captions
+and prose after any rerun.

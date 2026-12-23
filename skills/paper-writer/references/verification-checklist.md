@@ -80,7 +80,11 @@ or comparisons).
 - [ ] Conclusion answers the Introduction's question, without a
       section-by-section recap?
 - [ ] Abstract and Conclusion are not word-swapped duplicates?
-- [ ] No finding appears in more than three sections?
+- [ ] Can a reader recover the same main finding and limitations from
+      the abstract, key exhibits with captions, and conclusion? Check
+      metric direction, units, baseline and scope wherever repeated.
+- [ ] Can each paragraph be summarized in one short sentence? Split
+      competing points and cut repeated setup before tightening layout.
 
 ### 2.5 AI-trace and cleanliness
 

@@ -1,96 +1,58 @@
-# Universal figure design rules
+# From editable figure to printed page
 
-## Table of contents
+Treat the venue template and the scientific meaning as constraints.
+Use the following defaults where the template leaves a choice.
 
-1. Format rules
-2. Typography rules
-3. Colour rules
-4. Caption rules
-5. Axis rules
-6. Decoration rules
+## Check at the inserted width
 
-## 1. Format rules
+- Size the canvas for its actual column. Estimate printed type as source
+  type size × inserted width / exported width, using the same width units
+  and measuring after cropping. A 12 pt tick on a 160 mm plot becomes
+  6 pt at 80 mm. Reflow the legend or split panels before shrinking text.
+- Inspect the compiled PDF at 100%. Compare the smallest ticks, subscripts,
+  annotations and legend with the caption. Target a similar apparent size,
+  usually around 8 pt or larger. Check the venue's minimum separately.
+- Use a clear sans serif such as Arial or Helvetica for diagram and plot
+  labels when free to choose. Keep math notation consistent with the paper.
+  Use regular weight, sentence case, and strong text contrast.
 
-- Use vector paths for plots and labels. Preserve native raster evidence such as photographs, scans, and microscopy at acquisition resolution.
-- **PDF is the default**. It travels well across LaTeX distros and
-  journals.
-- **Avoid screenshots of vector plots**. A PDF generated from
-  matplotlib with `format='pdf'` is preferable to a PDF that
-  wraps a screenshot.
-- **Compatibility**. If the target conference requires EPS, export
-  in EPS directly; do not convert PDF to EPS via intermediate
-  raster.
+## Make the comparison recoverable
 
-## 2. Typography rules
+- Give each series a direct label or an unambiguous legend key. Pair hue
+  with markers, line style or position. Remove color and trace each
+  series through crossings. Avoid a red/green distinction on its own.
+- Label axes with quantities and units. Show the zero baseline for bars
+  encoding magnitude. Label log axes and zooms. Align scales across
+  panels or mark any change prominently. Include observed uncertainty
+  when available and explain the statistic.
+- Remove redundant titles, shadows, decorative gradients and 3D effects.
+  Keep grid lines lighter than data. Use backgrounds only for grouping
+  or quantitative encoding.
+- For results, open the caption with the bounded finding. For a schematic,
+  explain the operation and how to follow it. Define abbreviations or
+  nonstandard marks locally. Mention the comparator, setting, sample
+  selection or uncertainty when it changes interpretation.
 
-- **Font size at least 8pt post-scaling**. The figure will be
-  scaled down when inserted into a two-column paper; design with
-  the final inserted size in mind.
-- **Canvas small, fonts proportional**. In Matplotlib, set the
-  figure to approximately 150 by 100 points rather than a large
-  canvas with small fonts. Big canvases with tiny fonts are a
-  common mistake.
-- **Match paper font family**. If the paper uses Times-like serif
-  text, avoid sans-serif figure labels.
-- **Bold sparingly**. Bold the series or data point the figure is
-  arguing for; do not bold every label.
+## Check the whole page
 
-## 3. Colour rules
+- Give a central idea room across the available width. Pair panels only
+  if reading them together answers one question. Include tick labels and
+  titles when judging the central gap and alignment. Align the first
+  lines of adjacent subcaptions.
+- Follow the template for caption placement and size. The caption should
+  sit visibly closer to its own figure or table than to unrelated prose.
+  Check for clipped labels and unusually large gaps after typesetting.
+- Locate a substantive text reference for each exhibit. Aim to keep
+  results within about half a page of the first discussion when floats
+  allow. A framing figure may lead the introduction. Scan neighboring
+  pages for clumps of tables or examples separated from their discussion.
 
-- **Colour-blind safe**. Roughly 8 percent of men and 0.5 percent
-  of women have colour-vision deficiencies. Use palettes designed
-  for colour-blind readers. ColorBrewer qualitative palettes are
-  a safe default.
-- **Dual encoding**. Do not rely on colour alone to distinguish
-  series. Colour plus line style or colour plus marker shape
-  ensures the figure works in black and white.
-- **Limit palette size**. Above six distinct colours, humans lose
-  track. If the figure compares seven methods, group into two
-  tiers (Ours in a highlight colour, others in neutral grey).
-- **Contrast for the key item**. If Ours dominates, use a bold
-  contrasting colour against grey baselines. If Ours does not
-  dominate, do not artificially highlight it.
+## Verify the export
 
-## 4. Caption rules
-
-- **Self-contained**. A reader looking only at the figure and its
-  caption should understand what the figure shows and what it
-  claims.
-- **First sentence states the finding**, not just the setup.
-  Example to avoid: "Figure 5: Results on BIRD." Example to use:
-  "Figure 5: Our method consistently outperforms all baselines on
-  BIRD across model sizes, with the largest gains on complex
-  multi-table queries."
-- **Define abbreviations** used inside the figure, in the caption
-  or in a figure legend.
-- **Reasonable length**. Two to five sentences. Extremely long
-  captions indicate the figure is trying to do too much.
-
-## 5. Axis rules
-
-- **Label all axes**. Axis name and unit.
-- **Honest Y axis minimum**. Do not start at zero if differences
-  are in the top quintile; do not start just below the lowest
-  value if differences are small.
-- **Log scales labelled**. If a log scale is used, mark it.
-- **Ticks at meaningful intervals**. Do not use Matplotlib default
-  ticks if they produce cluttered or uninformative intervals.
-- **Error bars when possible**. If the experiment was run multiple
-  times, show the variance. Error bars build trust.
-
-## 6. Decoration rules
-
-- **No 3D**. Never use 3D bar charts, 3D pie charts, or 3D scatter
-  unless the data is genuinely three-dimensional.
-- **No drop shadows** on bars or points.
-- **No gradient fills** unless the gradient encodes a continuous
-  variable.
-- **Minimal grid**. Subtle grey grid lines, not dark heavy lines.
-- **No cross-hatching** for decoration; use it only if colour
-  alternatives are inadequate.
-- **No chart title when the caption serves the same role**. In
-  academic figures, the caption is the title.
-
-Every violation adds noise and reduces credibility. Reviewers may
-not articulate the reason for their discomfort, but chartjunk
-signals amateurism.
+Keep plots, diagrams and labels vector where supported. Export PDF
+directly, or use the format the venue requires. For HTML/SVG print
+directly to PDF and inspect the result for rasterized layers. Zoom in
+and check text selection where applicable. A PDF suffix alone proves
+nothing. Preserve original pixels in photographs, screenshots and model
+outputs. Crop excess margins (for example, Matplotlib's
+`bbox_inches="tight"`), then recheck width, arrowheads and outer ticks.

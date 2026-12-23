@@ -12,12 +12,12 @@
 
 ## 1. Abstract
 
-Five-sentence formula.
+Use these questions to check coverage. Sentence counts are illustrative.
 
 | Sentence | Content |
 |---|---|
 | 1 | What problem does the paper solve? Context plus significance |
-| 2 | Why is it worth solving? Nobody has done it, or existing methods fail |
+| 2 | Which documented obstacle, trade-off or open question motivates the work? |
 | 3 | What are the challenges? Must be concrete; challenges of the problem, not of the method |
 | 4 | How is the problem solved? Method name and the key components, matched to the challenges |
 | 5 | How well does the method perform? Real datasets, concrete numbers, code link if available |
@@ -32,7 +32,7 @@ Common failures:
 
 ## 2. Introduction
 
-Six-paragraph formula matching the Introduction Flowchart.
+The six roles can share paragraphs or span several.
 
 | Paragraph | Content |
 |---|---|
@@ -40,8 +40,8 @@ Six-paragraph formula matching the Introduction Flowchart.
 | 2 | Existing approaches and their limitations; highly condensed, at most three limitations |
 | 3 | The problem's essence and hard constraints; the paper's goal or key idea |
 | 4 | Key challenges; the challenges of the problem, not the method |
-| 5 | Solution overview; one-to-one mapping with challenges |
-| 6 | Summary of contributions, three or four, each mapped to a section |
+| 5 | High-level idea and how it addresses the challenges |
+| 6 | Distinct contributions traceable to supporting sections |
 
 Key constraints:
 
@@ -103,7 +103,8 @@ Tense: past.
 Setup requirements:
 
 - Experimental goals stated first.
-- At least three datasets.
+- Data and settings cover the scope claimed. Check for unreported
+  exceptions and distinguish a single-setting result from generalization.
 - Evaluation metrics named and justified.
 - Baselines selected carefully; obvious baselines must not be
   omitted. If the paper cites work proving A beats B and C, only A
@@ -146,8 +147,7 @@ Do:
 - Group by method category, then state differences. Criticise
   closest-related work directly; less-related work gets less
   critique and more acknowledgement.
-- Citations use conference abbreviations (SIGMOD, VLDB, ICDE,
-  TKDE). Pull bibtex from DBLP.
+- Follow the venue bibliography style and verify each cited version.
 
 Do not:
 
