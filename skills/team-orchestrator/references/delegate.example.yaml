@@ -1,13 +1,18 @@
-# 仅供 codex_dispatch.py 使用。取消注释后替换为本机可用的真实模型 ID。
+# 供 dispatch.py run 和 supervise.py execute 使用。取消注释后替换为本机可用的真实模型 ID。
 # 同名旧 roles 映射优先于 tiers，迁移时一并核对。
 # timeout_seconds: 900
 # max_rework_rounds: 2
 # agents:
 #   scout:
+#     provider: agy
 #     model: "<light-model-id>"
 #   builder:
+#     provider: codex
 #     model: "<standard-model-id>"
+#   auditor:
+#     provider: claude
 #   specialist:
+#     provider: codex
 #     model: "<frontier-model-id>"
 # tiers:
 #   light:
@@ -17,5 +22,9 @@
 #   frontier:
 #     agent: specialist
 # roles:
+#   review:
+#     agent: auditor
+#   trial:
+#     agent: builder
 #   design:
 #     agent: builder

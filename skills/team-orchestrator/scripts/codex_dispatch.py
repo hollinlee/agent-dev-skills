@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Codex CLI role dispatcher with OS sandboxing, per-role session tracking, and circuit breakers."""
+"""Dispatch a single role through Codex CLI, Claude Code or Antigravity CLI."""
 
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ from dev_contract import (
     validate_scope,
 )
 from parallel_guard import conflict
+from providers import PROVIDERS, WorkCopy, channel, external_command, external_result
 from task_state import save_json, state_file_lock
 
 SAFE_SHARD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$")
@@ -44,7 +45,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "max_rework_rounds": 2,
     "tiers": {},
     "agents": {"default": {"profile": "", "model": "", "extra_args": []}},
-    "roles": {role: {"sandbox": "workspace-write" if role in WRITERS else "read-only"} for role in ROLE_RESULTS},
+    "roles": {
+        role: {"sandbox": "workspace-write" if role in WRITERS else "read-only"} for role in ROLE_RESULTS
+    },
 }
 
 
@@ -84,9 +87,9 @@ def load_delegate_config(repo_root: Path) -> tuple[dict[str, Any], list[str]]:
         if role in ROLES:
             tier = ROLES[role]["tier"]
             spec["agent"] = spec.get("agent") or (cfg["tiers"].get(tier) or {}).get("agent") or "default"
-    env_bin = os.environ.get("CODEX_BIN")
-    if env_bin:
-        cfg["codex_bin"] = env_bin
+    for provider in PROVIDERS:
+        key = f"{provider}_bin"
+        cfg[key] = os.environ.get(key.upper()) or cfg.get(key) or provider
     return cfg, loaded_from
 
 
@@ -116,30 +119,45 @@ def inspect_codex_profiles() -> tuple[Path, list[str], list[str]]:
     return codex_home, sorted(set(discovered)), legacy_inline
 
 
-def cmd_doctor(repo_root: Path) -> int:
-    cfg, sources = load_delegate_config(repo_root)
-    codex_bin = str(cfg.get("codex_bin") or "codex")
-    resolved_bin = shutil.which(codex_bin)
-    version = None
-    if resolved_bin:
+def probe(binary):
+    path = shutil.which(binary)
+    result = {"path": path, "version": None, "ok": False}
+    if path:
         try:
             proc = subprocess.run(
-                [resolved_bin, "--version"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-                check=False,
+                [path, "--version"], capture_output=True, text=True, timeout=10, check=False
             )
-            version = (proc.stdout or proc.stderr).strip().splitlines()[0] if (proc.stdout or proc.stderr) else ""
-        except OSError as exc:
-            version = f"error: {exc}"
+            version = (proc.stdout or proc.stderr).strip()
+            result.update(
+                version=version.splitlines()[0] if version else None,
+                ok=proc.returncode == 0 and bool(version),
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            result["error"] = str(exc)
+    return result
 
+
+def cmd_doctor(repo_root: Path, selected=None) -> int:
+    cfg, sources = load_delegate_config(repo_root)
+    codex_bin = cfg["codex_bin"]
+    channels = {p: probe(cfg[p + "_bin"]) for p in PROVIDERS if selected in (None, p)}
+    codex = channels.get("codex", {})
     codex_home, toml_profiles, legacy_profiles = inspect_codex_profiles()
     warnings: list[str] = []
-    if not resolved_bin:
-        warnings.append(f"Codex binary '{codex_bin}' not found in PATH.")
+    required = (
+        {selected}
+        if selected
+        else {
+            channel((cfg["agents"].get(route["agent"]) or {}).get("provider", "codex"))
+            for route in cfg["roles"].values()
+            if route.get("agent")
+        }
+    )
+    for provider in sorted(required):
+        if not channels[provider]["ok"]:
+            warnings.append(f"Check the {provider} executable and version.")
 
-    if legacy_profiles:
+    if legacy_profiles and "codex" in required:
         warnings.append(
             f"Deprecated inline `[profiles.*]` detected in {codex_home / 'config.toml'} ({', '.join(legacy_profiles)}). "
             f"Modern codex-cli requires standalone `{codex_home}/<name>.config.toml` files instead."
@@ -151,18 +169,19 @@ def cmd_doctor(repo_root: Path) -> int:
             warnings.append(f"Unknown agent for role {role}: {spec.get('agent')}")
     for agent_name, agent_spec in agents_cfg.items():
         prof = (agent_spec or {}).get("profile") or ""
-        if prof and prof not in toml_profiles:
+        if "codex" in required and prof and prof not in toml_profiles:
             warnings.append(
                 f"Agent '{agent_name}' references profile '{prof}', but `{codex_home / f'{prof}.config.toml'}` was not found. "
                 f"Create `{codex_home / f'{prof}.config.toml'}` or clear `agents.{agent_name}.profile` in `.agents/delegate.yaml`."
             )
 
     report = {
-        "ok": resolved_bin is not None and len(warnings) == 0,
+        "ok": not warnings,
+        "providers": channels,
         "repo_root": str(repo_root),
         "codex_bin": codex_bin,
-        "resolved_bin": resolved_bin,
-        "codex_version": version,
+        "resolved_bin": codex.get("path"),
+        "codex_version": codex.get("version"),
         "config_sources": sources or ["<builtin-defaults>"],
         "codex_home": str(codex_home),
         "discovered_codex_profiles": toml_profiles,
@@ -217,6 +236,8 @@ def check_model_tier(cfg: dict, role: str, agent: str, route: dict) -> None:
     if role == "solve" or not highest:
         return
     target = cfg["agents"].get(highest) or {}
+    if channel(route.get("provider", "codex")) != channel(target.get("provider", "codex")):
+        return
     model, profile = route["model"], route["profile"]
     if model:
         reserved = model == target.get("model")
@@ -237,6 +258,7 @@ def build_role_prompt(
     allowed_files: list[str] | None = None,
     reason: str | None = None,
     instance: str | None = None,
+    isolated: bool = False,
 ) -> str:
     plan = f"`.dev/tasks/{task_id}/plan.md`"
     lines = [
@@ -244,17 +266,23 @@ def build_role_prompt(
         "只做本次交付，不派下级。到约定检查点报告已核实的进度、阻碍和下一步。",
         "用中文简报，区分观察、推测和未验证项。",
     ]
-    if role != "trial":
+    if isolated:
+        lines.append(
+            "仅使用本次提供的任务和工作副本，不访问外部目录，不调用其他代理。材料不足时明确报告缺口。"
+        )
+        plan = "本次给定的验收条件"
+    elif role != "trial":
         lines.append("按需读取 .agents/project-registry.yaml、DESIGN.md，复用公共模块、配置和样式 Token。")
     if role not in WRITERS:
         lines.append("只读。不要修改文件。")
+
     if role == "explore":
-        lines.append("从真实入口追踪调用链，给出文件、符号、现有检查、最小复现和能区分根因的下一项实验。")
+        lines.append("核实关键原文、数据或真实入口，给出可定位的依据和能区分假设的下一项实验。")
     elif role == "critique":
         lines.append(f"对照 {plan} 和实际调用方，寻找会推翻方案的反例、漏迁移的调用点和无法验收的目标。")
     elif role == "review":
         lines.append(
-            f"依据任务与 {plan}（如有）核查实际改动，含暂存和未跟踪文件。检查行为、边界、复用、清理和验证证据。"
+            f"依据任务与 {plan}（如有）逐项核查研究结论或工程改动的原始证据、假设和适用边界。"
             "列出可复现问题的位置、输入、影响与能提前捕获它的检查。证据不足时不能判 PASS。"
         )
     elif role == "trial":
@@ -270,14 +298,17 @@ def build_role_prompt(
         lines.append("核对命令与链接，遇到需修改实现或未授权文件的情况报告 BLOCKED_SCOPE_BREACH。")
     elif role in WRITERS:
         if role == "implement":
-            lines.append(f"按 {plan} 实现验收目标。仅改 allowed_files，复用 must_reuse，按 cleanup_targets 清理。")
-        else:
-            lines.append("仅允许修改 " + ", ".join(f"`{p}`" for p in allowed_files or []))
+            lines.append(
+                f"按 {plan} 实现验收目标。仅改 allowed_files，复用 must_reuse，按 cleanup_targets 清理。"
+            )
+        lines.append("仅允许修改 " + ", ".join(f"`{p}`" for p in allowed_files or []))
         lines.extend(
             [
                 "先复现或测基线，再改实现。把重复错误移到接口、类型、lint 或回归测试中。保护用户已有改动。",
-                "核实命令后做定向验证并走真实入口。报告前后结果、执行命令和未覆盖项。性能数字须同负载同结果。",
-                "需要越界时停在边界内，返回 BLOCKED_SCOPE_BREACH。无法完成验证时说明阻碍并返回 BLOCKED_ERROR。",
+                "只做文件级检查，列出交回主管执行的测试和未覆盖项，不得声称已经实测。"
+                if isolated
+                else "核实命令后做定向验证并走真实入口。报告前后结果、执行命令和未覆盖项。性能数字须同负载同结果。",
+                "需要越界时停在边界内，返回 BLOCKED_SCOPE_BREACH。无法完成本次交付时说明阻碍并返回 BLOCKED_ERROR。",
             ]
         )
     if shard and shard_files:
@@ -332,7 +363,11 @@ def parse_codex_jsonl(stdout_text: str) -> tuple[str | None, str]:
             evt = json.loads(line)
         except json.JSONDecodeError:
             continue
+        if not isinstance(evt, dict):
+            continue
         evt_type = evt.get("type", "")
+        if evt_type == "turn.failed":
+            raise ValueError("Codex turn failed.")
         if evt.get("thread_id") and (evt_type == "thread.started" or not thread_id):
             thread_id = str(evt["thread_id"])
 
@@ -393,6 +428,132 @@ def cmd_run(args: argparse.Namespace, repo_root: Path) -> int:
         return run_worker(args, repo_root, cleanup)
 
 
+def resolve_route(cfg, args):
+    role_cfg = (cfg.get("roles") or {}).get(args.role)
+    if not role_cfg:
+        raise ValueError("Unknown role.")
+
+    agent_name = str(args.agent or role_cfg.get("agent") or "default")
+    if agent_name not in cfg["agents"]:
+        raise ValueError(f"No configuration found for agent {agent_name!r}.")
+    agent_cfg = dict(cfg["agents"][agent_name] or {})
+    configured = channel(agent_cfg.get("provider", "codex"))
+    provider = args.provider or configured
+    if provider != configured:
+        if args.agent:
+            raise ValueError("Conflicting provider. Select a matching --agent.")
+        # Explicit channel selection must never carry a different CLI's profile or model.
+        agent_name, agent_cfg = provider, {}
+    agent_cfg["provider"] = provider
+    if args.profile is not None:
+        agent_cfg["profile"] = args.profile
+    if args.model is not None:
+        agent_cfg["model"] = args.model
+    for setting in ("profile", "model"):
+        agent_cfg[setting] = str(agent_cfg.get(setting) or "").strip()
+    if provider != "codex" and (agent_cfg["profile"] or agent_cfg.get("extra_args")):
+        raise ValueError("Only Codex supports profile or extra_args.")
+    if agent_cfg["model"].startswith("-"):
+        raise ValueError("Invalid model.")
+    check_model_tier(cfg, args.role, agent_name, agent_cfg)
+
+    sandbox = str(role_cfg.get("sandbox") or ("workspace-write" if args.role in WRITERS else "read-only"))
+    if args.role not in WRITERS:
+        sandbox = "read-only"
+
+    if sandbox not in ("workspace-write", "read-only"):
+        raise ValueError(f"Unsupported sandbox policy: {sandbox}")
+    if any(
+        str(flag).split("=", 1)[0]
+        in (
+            "--sandbox",
+            "-s",
+            "--dangerously-bypass-approvals-and-sandbox",
+            "--yolo",
+            "resume",
+            "--approve-for-me",
+            "--add-dir",
+            "--cd",
+            "-C",
+        )
+        for flag in agent_cfg.get("extra_args") or []
+    ):
+        raise ValueError("extra_args cannot override the dispatcher sandbox or working directory.")
+
+    return agent_name, agent_cfg, sandbox
+
+
+def check_member(state, role, member, coauthors):
+    authors = {x.casefold() for x in coauthors}
+    checks = {"review", "trial"}
+    for prior in state["history"]:
+        person = (prior.get("member") or prior.get("name", "")).casefold()
+        authors.update(x.casefold() for x in prior.get("coauthors", []))
+        if prior["role"] not in checks:
+            authors.add(person)
+        elif role in checks and prior["role"] != role and member.casefold() == person:
+            raise ValueError("Use different members for review and trial.")
+    if role in checks and member.casefold() in authors:
+        raise ValueError("An author cannot independently check their own work.")
+
+
+def invoke(provider, binary, root, work, sandbox, agent, output, session, prompt, timeout, role, log, errors):
+    writable = sandbox == "workspace-write"
+    if provider == "codex":
+        cmd = build_codex_command(binary, root, sandbox, agent, output, session)
+    else:
+        cmd, prompt = external_command(binary, provider, agent["model"], session, prompt, writable)
+    details = {"actual_model": None, "workspace": "copy" if work else "project"}
+    try:
+        proc = subprocess.run(
+            cmd,
+            input=prompt,
+            capture_output=True,
+            text=True,
+            cwd=str(work.cwd if work else root),
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        details["error"] = f"{provider} execution timed out after {timeout}s."
+        proc = subprocess.CompletedProcess(cmd, 124, "", details["error"])
+    log.write_text(proc.stdout or "", encoding="utf-8")
+    errors.write_text(proc.stderr or "", encoding="utf-8")
+    thread, message, verdict = None, "", None
+    try:
+        if proc.returncode == 0:
+            if provider == "codex":
+                thread, message = parse_codex_jsonl(proc.stdout or "")
+                if output.is_file():
+                    message = output.read_text(encoding="utf-8").strip() or message
+            else:
+                thread, message, details["actual_model"] = external_result(provider, proc.stdout or "")
+                message = work.report_links(message, output)
+            if session and thread != session:
+                raise ValueError("Resumed session did not match the requested ID.")
+            if message:
+                output.write_text(message.strip() + "\n", encoding="utf-8")
+            verdict = extract_verdict(message, role)
+            if work and role == "trial" and verdict == "PASS":
+                details["error"] = "File-only tools cannot exercise a live entry point."
+                verdict = "BLOCKED"
+
+    except (ValueError, OSError) as exc:
+        details["error"] = str(exc)
+        thread, verdict = None, None
+    return proc, thread, message, verdict, details
+
+
+def publish(work, sandbox, verdict, details):
+    if work and verdict and (sandbox == "read-only" or verdict == "COMPLETED"):
+        try:
+            details["imported"] = work.publish()
+        except (ValueError, OSError) as exc:
+            details["error"] = str(exc)
+            return None
+    return verdict
+
+
 def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) -> int:
     task_id = (args.task_id or "").strip()
     if args.resume and (not task_id or args.role not in ("implement", "quick")):
@@ -430,45 +591,21 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
     identity = worker_name(args.role, shard)
 
     cfg, _ = load_delegate_config(repo_root)
-    role_cfg = (cfg.get("roles") or {}).get(args.role)
-    if not role_cfg:
-        print(json.dumps({"ok": False, "error": f"Unknown role '{args.role}'."}), file=sys.stderr)
-        return 2
-
-    agent_name = str(args.agent or role_cfg.get("agent") or "default")
-    if agent_name not in cfg["agents"]:
-        raise ValueError(f"No configuration found for agent {agent_name!r}.")
-    agent_cfg = dict(cfg["agents"][agent_name] or {})
-    if args.profile is not None:
-        agent_cfg["profile"] = args.profile
-    if args.model is not None:
-        agent_cfg["model"] = args.model
-    for setting in ("profile", "model"):
-        agent_cfg[setting] = str(agent_cfg.get(setting) or "").strip()
-    check_model_tier(cfg, args.role, agent_name, agent_cfg)
-
-    sandbox = str(role_cfg.get("sandbox") or ("workspace-write" if args.role in WRITERS else "read-only"))
-    if args.role not in WRITERS:
-        sandbox = "read-only"  # Hard safety invariant: read-only roles never write files.
-
-    if sandbox not in ("workspace-write", "read-only"):
-        raise ValueError(f"Unsupported sandbox policy: {sandbox}")
-    if any(
-        str(flag).split("=", 1)[0]
-        in (
-            "--sandbox",
-            "-s",
-            "--dangerously-bypass-approvals-and-sandbox",
-            "--yolo",
-            "resume",
-            "--approve-for-me",
-            "--add-dir",
-            "--cd",
-            "-C",
-        )
-        for flag in agent_cfg.get("extra_args") or []
-    ):
-        raise ValueError("extra_args cannot override the dispatcher sandbox or working directory.")
+    agent_name, agent_cfg, sandbox = resolve_route(cfg, args)
+    provider = agent_cfg["provider"]
+    member = args.member or identity
+    coauthors = _parse_shard_files(args.coauthors)
+    if not all(SAFE_TASK_ID_RE.fullmatch(x) for x in (member, *coauthors)):
+        raise ValueError("Invalid member or coauthor.")
+    if args.input_file and provider == "codex":
+        raise ValueError("Codex uses the project workspace, not --input-file copies.")
+    attribution = {
+        "provider": provider,
+        "member": member,
+        "coauthors": coauthors,
+        "model": agent_cfg["model"],
+        "inputs": args.input_file,
+    }
 
     user_prompt = args.prompt or ""
     if args.prompt_file:
@@ -481,7 +618,9 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
         raise ValueError("--allowed-files is only supported with --role quick or docs.")
     if args.role == "docs" and not allowed_files:
         raise ValueError("--role docs requires --allowed-files.")
-    if args.role == "docs" and any(not p.lower().endswith((".md", ".mdx", ".txt", ".rst")) for p in allowed_files):
+    if args.role == "docs" and any(
+        not p.lower().endswith((".md", ".mdx", ".txt", ".rst")) for p in allowed_files
+    ):
         raise ValueError("Declare document paths for Page.")
     if args.role == "implement":
         plan, _, docs = read_contract(repo_root, task_id)
@@ -492,14 +631,14 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
     if (shard_files or shard_resources) and not shard:
         raise ValueError("--shard-files and --shard-resources require --shard.")
 
-    codex_bin = str(cfg.get("codex_bin") or "codex")
-    resolved_bin = shutil.which(codex_bin)
+    binary = cfg[provider + "_bin"]
+    resolved_bin = shutil.which(binary)
     if not resolved_bin:
         print(
             json.dumps(
                 {
                     "ok": False,
-                    "error": f"Codex CLI binary '{codex_bin}' not found in PATH. Run `doctor` or check installation.",
+                    "error": f"{provider} CLI binary '{binary}' not found in PATH. Run `doctor` or check installation.",
                 },
                 indent=2,
                 ensure_ascii=False,
@@ -508,6 +647,8 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
         return 127
 
     task_dir = repo_root / ".dev" / "tasks" / task_id
+    if not task_dir.resolve().is_relative_to(repo_root):
+        raise ValueError("Invalid task directory.")
     logs_dir = task_dir / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
     # A standalone CLI job may have no project-wide governance files.
@@ -525,6 +666,7 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
         if (task_dir / "team.json").exists():
             raise ValueError("This task already uses native supervision.")
         state = load_task_state(task_dir, task_id)
+        check_member(state, args.role, member, coauthors)
         # Keep pending fixes separate from the last review result. A failed review
         # must neither reuse an earlier PASS nor erase an outstanding rework limit.
         requested_round = state.setdefault(
@@ -572,6 +714,8 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
                 ),
                 {},
             )
+            if prior.get("provider", "codex") != provider or prior.get("member", identity) != member:
+                raise ValueError("A different provider or member must start a fresh thread without --resume.")
             if prior.get("agent") != agent_name or prior.get("name", identity) != identity:
                 raise ValueError("A new worker must start a fresh thread without --resume.")
             for setting in ("profile", "model"):
@@ -579,6 +723,12 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
                 previous = prior.get(setting, current if getattr(args, setting) is None else "")
                 if (previous or "") != current:
                     raise ValueError(f"A different {setting} must start a fresh thread without --resume.")
+            if provider != "codex" and (
+                prior.get("inputs", []) != args.input_file
+                or (allowed_files and allowed_files != prior.get("allowed_files"))
+                or (shard_files and shard_files != prior.get("shard_files"))
+            ):
+                raise ValueError("Changed file scope. Use a fresh thread without --resume.")
             shard_files = shard_files or prior.get("shard_files", [])
             shard_resources = shard_resources or prior.get("shard_resources", [])
             if args.role == "quick":
@@ -601,7 +751,7 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
         active_runs = state.setdefault("active_runs", {})
         declaration = {
             "id": shard or run_id,
-            "reads": [],
+            "reads": args.input_file,
             # Shard paths are exclusive even for read-only work.
             "writes": shard_files,
             "resources": shard_resources,
@@ -609,6 +759,8 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
         if shard:
             conflict(declaration, declaration, root=repo_root)
         for active in active_runs.values():
+            if active.get("member", "").casefold() == member.casefold():
+                raise ValueError("Member busy on another assignment.")
             if not shard or not active["shard"]:
                 raise ValueError(
                     f"Task {task_id!r} already has an active run. Parallel runs require scoped shards."
@@ -617,6 +769,10 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
             if reason_for_conflict:
                 raise ValueError(f"Task {task_id!r} already has a conflicting shard: {reason_for_conflict}")
 
+        work = None
+        if provider != "codex":
+            outputs = (shard_files or allowed_files) if sandbox == "workspace-write" else []
+            work = WorkCopy(cleanup, repo_root, args.input_file, outputs)
         if rework:
             state["rework_count"] += 1
             state["rework_counted_for_review_round"] = requested_round
@@ -644,6 +800,7 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
             # Do not allow the old worker to be resumed on the next request.
             state.setdefault("threads", {}).pop(thread_key, None)
         active_runs[run_id] = {
+            **attribution,
             "role": args.role,
             "name": identity,
             "instance": instance,
@@ -666,61 +823,37 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
         user_prompt,
         shard=shard,
         shard_files=shard_files,
-        allowed_files=allowed_files,
+        allowed_files=shard_files or allowed_files,
+        isolated=work is not None,
         reason=reason,
         instance=instance,
     )
-    cmd = build_codex_command(
-        codex_bin=resolved_bin,
-        repo_root=repo_root,
-        sandbox=sandbox,
-        agent_cfg=agent_cfg,
-        output_file=out_file,
-        resume_thread_id=resume_thread_id,
+    proc, thread_id, final_text, verdict, details = invoke(
+        provider,
+        resolved_bin,
+        repo_root,
+        work,
+        sandbox,
+        agent_cfg,
+        out_file,
+        resume_thread_id,
+        full_prompt,
+        timeout_sec,
+        args.role,
+        jsonl_log,
+        stderr_log,
     )
-
-    try:
-        proc = subprocess.run(
-            cmd,
-            input=full_prompt,
-            capture_output=True,
-            text=True,
-            cwd=str(repo_root),
-            timeout=timeout_sec,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        print(
-            json.dumps(
-                {
-                    "ok": False,
-                    "error": f"Codex execution timed out after {timeout_sec}s.",
-                    "role": args.role,
-                    "shard": shard,
-                    "task_id": task_id,
-                },
-                indent=2,
-                ensure_ascii=False,
-            )
-        )
-        return 124
-
     duration_sec = round((dt.datetime.now(dt.timezone.utc) - started).total_seconds(), 2)
-    jsonl_log.write_text(proc.stdout or "", encoding="utf-8")
-    stderr_log.write_text(proc.stderr or "", encoding="utf-8")
-
-    thread_id, fallback_msg = parse_codex_jsonl(proc.stdout or "")
-    if (not out_file.is_file() or not out_file.read_text(encoding="utf-8").strip()) and fallback_msg:
-        out_file.write_text(fallback_msg.strip() + "\n", encoding="utf-8")
-
-    final_text = out_file.read_text(encoding="utf-8").strip() if out_file.is_file() else fallback_msg.strip()
-    verdict = extract_verdict(final_text, args.role) if proc.returncode == 0 else None
 
     # Phase 2 (Locked): Reload latest state.json and merge completion record without clobbering sibling shards
     with state_file_lock(task_dir):
         state = load_task_state(task_dir, task_id)
+        if run_id not in state["active_runs"]:
+            raise ValueError("Stale execution. Inspect the current assignment.")
+        verdict = publish(work, sandbox, verdict, details)
+        attribution.update(details)
         state["active_runs"].pop(run_id)
-        if thread_id and args.role != "trial":
+        if thread_id and verdict and args.role != "trial":
             state.setdefault("threads", {})[thread_key] = thread_id
         if args.role == "review" and run_seq == state["review_round"]:
             state["last_review_verdict"] = verdict
@@ -757,7 +890,9 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
             )
         elif verdict == "ESCALATE_TO_HUMAN":
             escalate = True
-            escalation_reason = f"Worker '{agent_name}' requested immediate human escalation during code review."
+            escalation_reason = (
+                f"Worker '{agent_name}' requested immediate human escalation during code review."
+            )
         elif args.role == "review" and verdict == "CHANGES_REQUESTED" and state["rework_count"] >= max_rework:
             escalate = True
             escalation_reason = (
@@ -774,6 +909,7 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
 
         state.setdefault("history", []).append(
             {
+                **attribution,
                 "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
                 "role": args.role,
                 "shard": shard,
@@ -783,7 +919,6 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
                 "name": identity,
                 "instance": instance,
                 "profile": agent_cfg["profile"],
-                "model": agent_cfg["model"],
                 "shard_resources": shard_resources,
                 "sandbox": sandbox,
                 "resumed_from": resume_thread_id,
@@ -800,6 +935,7 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
 
     summary_lines = [ln for ln in final_text.splitlines() if ln.strip()][-12:]
     result = {
+        **attribution,
         "ok": verdict is not None and verdict not in ("BLOCKED_ERROR", "BLOCKED") and not escalate,
         "exit_code": proc.returncode,
         "task_id": task_id,
@@ -822,8 +958,10 @@ def run_worker(args: argparse.Namespace, repo_root: Path, cleanup: ExitStack) ->
         "tail_preview": "\n".join(summary_lines),
     }
     if verdict is None:
-        result["error"] = (
-            "Codex exited unsuccessfully." if proc.returncode else f"Invalid final line for {args.role}."
+        result["error"] = details.get("error") or (
+            f"{provider} exited unsuccessfully."
+            if proc.returncode
+            else f"Invalid final line for {args.role}."
         )
     print(json.dumps(result, indent=2, ensure_ascii=False))
     if proc.returncode != 0:
@@ -844,13 +982,22 @@ def cmd_status(args: argparse.Namespace, repo_root: Path) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Optional external worker via Codex CLI.")
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", help="Override repository root path.")
     sub = parser.add_subparsers(dest="subcommand", required=True)
 
-    sub.add_parser("doctor", help="Verify codex-cli installation, profiles, and delegate config.")
+    doctor = sub.add_parser("doctor", help="Check CLI installations and routing without model requests.")
+    doctor.add_argument("--provider", type=channel, choices=PROVIDERS)
 
-    run_p = sub.add_parser("run", help="Execute a worker role via codex exec.")
+    run_p = sub.add_parser("run", help="Execute one role through the selected CLI.")
+    run_p.add_argument("--provider", type=channel, choices=PROVIDERS)
+    run_p.add_argument("--member", help="Stable team member ID, independent of model or CLI.")
+    run_p.add_argument(
+        "--coauthors", action="append", help="Existing coauthors, repeated or comma-separated."
+    )
+    run_p.add_argument(
+        "--input-file", action="append", default=[], help="Explicit file copied for Claude or agy."
+    )
     run_p.add_argument(
         "--task-id",
         help="Task slug under .dev/tasks/<task-id>/ (auto-generated only for explore/quick).",
@@ -885,7 +1032,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--agent", help="Override logical worker name from delegate.yaml (e.g. astra, sol, or custom)."
     )
     run_p.add_argument("--profile", help="Override codex --profile.")
-    run_p.add_argument("--model", help="Override codex --model.")
+    run_p.add_argument("--model", help="Override selected CLI model.")
     run_p.add_argument("--timeout", type=int, help="Timeout in seconds.")
     run_p.add_argument(
         "--human-override",
@@ -905,7 +1052,11 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.subcommand in ("doctor", "run"):
         try:
-            return cmd_doctor(repo_root) if args.subcommand == "doctor" else cmd_run(args, repo_root)
+            return (
+                cmd_doctor(repo_root, args.provider)
+                if args.subcommand == "doctor"
+                else cmd_run(args, repo_root)
+            )
         except (ValueError, OSError) as exc:
             print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
             return 2

@@ -46,7 +46,7 @@ npx skills add hollinlee/agent-dev-skills
 2. 按交付物选择长期成员或临时专员。研究中查新与反例验证可以并行，工程中先约定接口，再按文件和资源范围分工。原作者与共同作者不自审。返修后，重新核验受影响的结果。
 3. 用原始证据逐项判断。研究中的反证与明确排除路线也有价值。软件改动区分作者自测、代码审查和独立试用。按实际结果报告，不把未测项写成通过。
 
-[工作台示例](skills/team-orchestrator/references/members.example.json)展示长期成员与临时专员配合。[订单导出示例](skills/team-orchestrator/references/team.example.json)展示默认岗位协作。按[主管操作指南](skills/team-orchestrator/references/supervision.md)用 `supervise.py` 记录任务依赖、成员、范围和签收。脚本只检查声明，实际启动、跟进、停机和判断由获授权的负责人组织。用 `python3 skills/team-orchestrator/scripts/crew.py` 查看默认岗位，按需导出配置。
+[工作台示例](skills/team-orchestrator/references/members.example.json)展示长期成员与临时专员配合。[订单导出示例](skills/team-orchestrator/references/team.example.json)展示默认岗位协作。按[主管操作指南](skills/team-orchestrator/references/supervision.md)用 `supervise.py` 记录任务依赖、成员、范围和签收。可绑定原生实例，或用 `execute` 启动 CLI。长期任务可用 `init --owner` 启用主管交接、独立逐项评审和证据复核。用 `python3 skills/team-orchestrator/scripts/crew.py` 查看默认岗位，按需导出配置。
 
 ### 小修与计划
 
@@ -69,7 +69,7 @@ python3 skills/dev-review/scripts/verify_gate.py --task-id export-stream
 - [dev-govern](skills/dev-govern/SKILL.md) 支持直接巡检。按需运行 `python3 skills/dev-govern/scripts/govern.py init`，新建登记表加 `--registry`，需要初始文档白名单时用 `--whitelist`。已有登记表默认保留。
 - 收尾前运行 `sync-check` 并核实验收结果。经授权执行 `finish` 后，任务默认移到本地 `.dev/archive/`，查看 `archived_to`。需要共享的实验和决策记录另存项目长期存储。仅获准永久删除时使用 `--discard`。
 - 迁移时对照[协作模板](skills/dev-govern/references/AGENTS.example.md)，更新旧 `AGENTS.md` 中单会话、固定模型和无条件并行的约定，保留项目审批与权限。旧计划仍支持原字段。新版计划增加 `acceptance`，预检前须核实内容并把 `draft` 改为 `ready`。
-- 优先调用宿主开放的原生子代理。需要进程沙箱、Profile 或旧路由时可使用 [CLI 通道](skills/team-orchestrator/references/cli.md)。同一任务只选一个通道。既有 `delegate.yaml` 仅影响 CLI，角色映射会覆盖档位映射。启动前核对模型，无法独立试用时明确标出缺口。
+- [CLI 通道](skills/team-orchestrator/references/cli.md)支持 Codex CLI、Claude Code 和 Antigravity CLI。同一任务可分工使用不同通道，共用一份记录。运行 `python3 skills/team-orchestrator/scripts/dispatch.py doctor` 检查本机版本与路由。切换前核对授权和材料范围。
 - 工作方式参考 OpenAI 的[技能加载](https://learn.chatgpt.com/docs/build-skills)、[子代理](https://learn.chatgpt.com/docs/agent-configuration/subagents)和[非交互式执行](https://learn.chatgpt.com/docs/non-interactive-mode)说明。
 
 ## 工程方法与出处

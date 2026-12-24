@@ -1,6 +1,6 @@
 # 主管怎样使用任务记录
 
-`supervise.py` 是本地登记与派工检查工具。主管实际调用宿主的启动、消息、等待和中断功能。脚本不启动代理、不在后台定时询问，也无法自行判断产物质量。短串行任务可用同样的交接规则在会话内完成。
+`supervise.py` 是本地登记与派工检查工具。主管通过宿主管理原生实例，或显式用 `execute` 启动 CLI。脚本不在后台追问，产物质量由负责人判断。短串行任务可用同样的交接规则在会话内完成。
 
 ## 绑定长期成员
 
@@ -34,6 +34,58 @@ python3 "$board" --task-id orders progress page --handle "$handle" --attempt 1 -
 python3 "$board" --task-id orders submit page --handle "$handle" --attempt 1 --note "已交付请求样例和调用点"
 python3 "$board" --task-id orders accept page --attempt 1 --note "已与第二页网络请求核对，分页参数一致"
 ```
+
+## 用同一张板调度三个 CLI
+
+已 `reserve` 的任务，可用 `execute` 代替手动 `bind` 和 `submit`。按[通道说明](cli.md)核实可见范围、登录和预算。明确写出每个任务的目标、输入版本和必要上下文。脚本不会自动转发上游结论或成员记忆。Claude 和 agy 只接收列出的文件副本。Codex 在项目目录执行。
+
+```bash
+python3 "$board" --task-id orders execute page --attempt 1 --provider codex
+```
+
+一次执行只启动一个新进程。核对 `status` 和 `runs/<句柄>/` 中的原始结果。成功也只到 `submitted`。超时、拒绝访问或缺少有效结论时先检查进程和工作区。暂停和交接不会终止进程。过期结果不能回传副本或签收，Codex 直接写入的内容要另行核对。
+
+## 需要主管交接和逐项独审时
+
+以研究复核为例。将下列内容保存为 `jobs.json`，准备已获准使用的 `sample.csv`。启动前核实成员与授权。此模式适合独立项目，已有正式队列的团队继续按原流程运作。
+
+```json
+[{
+  "id": "check", "role": "explore", "member": "Ren",
+  "goal": "根据样本核对论文中的分组均值，指出能否复现",
+  "accept": "列出分母、排除条件和复算结果，允许有依据的反证",
+  "criteria": {"count": "分母可复核", "mean": "每组均值可复算"},
+  "reads": ["sample.csv"], "writes": [], "resources": [], "depends_on": []
+}]
+```
+
+```bash
+python3 "$board" --task-id study init jobs.json --owner Lead
+python3 "$board" --task-id study reserve check --owner Lead --epoch 1
+python3 "$board" --task-id study execute check --attempt 1 --owner Lead --epoch 1 --provider agy
+python3 "$board" --task-id study assign-review check --attempt 1 --owner Lead --epoch 1 \
+  --reviewer Rui --note "独立复算每组样本数和均值"
+```
+
+`--owner` 要求声明成员，为普通交付启用逐项评审。未列 `criteria` 时按 `delivery` 复核 `accept`。简单任务板也可只给个别任务加 `criteria`。手动提交这类工作须带 `--evidence <仓库相对文件>`。主管指定独立评审人，使用新的上下文实际完成复核，保留复算记录。脚本只登记这次评审，不代写报告。
+
+评审人提交 `report.json`，每项均须有理由。可选结果为 `pass`、`fail`、`unknown`，通过项必须引用实际非空文件。例如下面的未完成情况需要补证返工。
+
+```json
+{"attempt": 1, "reviewer": "Rui", "items": {
+  "count": {"result": "pass", "reason": "逐组计数与声明一致", "evidence": "counts.csv"},
+  "mean": {"result": "unknown", "reason": "缺少第二组的缺失值处理规则"}
+}}
+```
+
+```bash
+python3 "$board" --task-id study assess check --attempt 1 --owner Lead --epoch 1 \
+  --reviewer Rui --report report.json --note "已核对独立复算记录"
+```
+
+每轮只登记一份完整评审。所有项通过且证据内容未改变，主管才可 `accept`。否则 `revise` 并重验。脚本核对文件摘要，证据质量仍由评审人和负责人把关。
+
+主管变更时依次 `pause`、`transfer --to 新主管`、`resume`，各步提供当前 `--owner`、`--epoch` 和 `--note`。每步都会增加主管轮次，从 `status` 读取新值。恢复前逐项联系原实例并核实在途作业、产物、资源和继续授权。暂停期间不派单。成员 ID 和主管轮次用于防误操作，实际权限由项目管理。
 
 ## 把派单交给原生智能体
 
