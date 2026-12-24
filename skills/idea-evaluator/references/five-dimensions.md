@@ -1,34 +1,11 @@
-# Five-dimension scoring framework
+# Five ways to strengthen an improvement idea
 
-## Table of contents
+Use the relevant dimensions to discover comparisons and trade-offs. A
+single meaningful improvement can carry a project. For an observation,
+explanation or theoretical result, start with what it changes in our
+understanding. There is no obligation to improve a performance metric.
 
-1. Origin and purpose
-2. Dimension 1: Higher (Effectiveness)
-3. Dimension 2: Faster (Efficiency)
-4. Dimension 3: Stronger (Robustness and Generalisation)
-5. Dimension 4: Cheaper (Data or Solution Cost)
-6. Dimension 5: Broader (Cross-Domain and Unification)
-7. Scoring rubric
-8. Summary table
-9. Common scoring failures
-10. What counts as grounds: data or mechanism
-11. Attribution discipline
-
-## 1. Origin and purpose
-
-This framework comes from the methodology for generating
-incremental research ideas given a strong baseline. The insight is:
-do not hunt for new problems with a solution in hand; instead, take a
-well-defined baseline and ask on which of five axes it can be
-improved. Each axis has canonical entry strategies and concrete
-examples.
-
-The same framework flips naturally into an evaluation lens: given an
-idea, score how strongly it advances each axis versus the current
-baseline. Strong ideas usually dominate on one axis and hold their own
-on at least one more. Weak ideas are vague on four or more axes.
-
-## 2. Dimension 1: Higher (Effectiveness)
+## Higher (Effectiveness)
 
 ### Definition
 
@@ -39,11 +16,11 @@ strongest current baseline.
 
 - **Information or modality augmentation**. Does the baseline ignore
   an input signal that would help? Example: Text-to-SQL models using
-  only schema plus query may improve significantly when fed data
-  distribution or domain documents.
+  only schema plus query could also be tested with data distribution
+  summaries or domain documents.
 - **Feedback-driven refinement**. Can execution feedback (compiler
   errors, runtime exceptions, test failures) drive iterative
-  self-correction? Example: LLM code-generation success rates jump
+  self-correction? Example: test whether code-generation success rates improve
   when errors from the execution environment are returned to the
   agent for self-reflection.
 - **Error-driven root-cause analysis**. Run the baseline, cluster
@@ -52,26 +29,11 @@ strongest current baseline.
   complex JOIN operations, design a sub-agent that decomposes JOIN
   logic.
 
-### How to score
+### What to compare
 
-- 9-10: the idea proposes a principled new input signal or feedback
-  loop that no prior work exploits, with a plausible path to
-  multi-point accuracy gains.
-- 6-8: the idea combines known signals or applies a known feedback
-  mechanism in a new setting; expected gains are modest but real.
-- 3-5: the idea is a standard prompt-engineering or fine-tuning
-  variant; gains will likely be within noise of stronger baselines.
-- 1-2: the idea does not obviously advance effectiveness at all.
+With inputs, model and total budget fixed, which errors disappear and which new errors appear? Separate improvement in candidate coverage from improvement in final selection.
 
-### Grounded example
-
-Alpha-SQL (ICML 2025): introduces MCTS-based inference-time search
-for Text-to-SQL. Higher score: 8. Evidence: principled search
-mechanism that no prior open-source Text-to-SQL work had applied;
-multi-point accuracy gains on BIRD. Lift: pair with schema
-augmentation for additional signal.
-
-## 3. Dimension 2: Faster (Efficiency)
+## Faster (Efficiency)
 
 ### Definition
 
@@ -92,26 +54,11 @@ budget while preserving effectiveness.
   small model for filtering and only invokes a large model on
   ambiguous instances.
 
-### How to score
+### What to compare
 
-- 9-10: the idea identifies a large, well-quantified efficiency gap
-  and proposes a principled mechanism that closes it (more than 3x
-  speedup with no accuracy loss).
-- 6-8: the idea targets a known efficiency bottleneck with a plausible
-  mechanism; gains are 1.5x-3x.
-- 3-5: the idea mentions efficiency but lacks a specific mechanism;
-  gains will likely be marginal.
-- 1-2: the idea does not address efficiency.
+Compare end-to-end latency or throughput on the same workload at comparable quality. Include cache misses, setup costs and tail behavior. Identify the workload at which the trade-off changes.
 
-### Grounded example
-
-LEAD (VLDB 2026): eliminates per-iteration full-dataset inference in
-iterative instruction-tuning data selection. Faster score: 9.
-Evidence: zero-additional-inference overhead is a principled gap
-closed; replaces expensive utility-score computation with training-
-loss signal already computed.
-
-## 4. Dimension 3: Stronger (Robustness and Generalisation)
+## Stronger (Robustness and Generalisation)
 
 ### Definition
 
@@ -131,23 +78,11 @@ cross-domain transfer.
   domain-specific knowledge so the same reasoning module transfers
   zero-shot to new domains.
 
-### How to score
+### What to compare
 
-- 9-10: the idea directly addresses a known brittleness (ambiguity,
-  OOD, domain shift) with a principled mechanism and plans
-  cross-domain evaluation.
-- 6-8: the idea mentions robustness with a concrete mechanism but
-  evaluates on a single domain.
-- 3-5: the idea pays lip service to robustness without a mechanism.
-- 1-2: the idea does not address robustness.
+Name the shift the design should resist. Compare clean and shifted inputs, report both the absolute performance and change, and check who loses under the new policy.
 
-### Grounded example
-
-An agent framework that decouples planning from domain-specific APIs
-and ships cross-domain evaluation: Stronger score 8. Evidence: clear
-zero-shot transfer story and principled decoupling.
-
-## 5. Dimension 4: Cheaper (Data or Solution Cost)
+## Cheaper (Data or Solution Cost)
 
 ### Definition
 
@@ -166,23 +101,11 @@ preserving effectiveness.
   into a small deployable model, preserving accuracy at lower
   inference cost.
 
-### How to score
+### What to compare
 
-- 9-10: the idea produces a high-quality dataset at a fraction of
-  naive-annotation cost, or deploys at an order-of-magnitude lower
-  cost than the baseline.
-- 6-8: the idea reduces cost by a factor of 2-5 through a known
-  mechanism.
-- 3-5: cost reduction is mentioned but not quantified.
-- 1-2: the idea does not consider cost.
+Account for annotation, training, serving and quality control over a stated usage horizon. If costs move from one phase to another, estimate where the investment pays back.
 
-### Grounded example
-
-StatQA's reverse-synthesis pipeline (NeurIPS 2024 D&B) reduced
-annotation cost by generating questions from verified answers,
-side-stepping manual question writing. Cheaper score 8.
-
-## 6. Dimension 5: Broader (Cross-Domain and Unification)
+## Broader (Cross-Domain and Unification)
 
 ### Definition
 
@@ -198,100 +121,29 @@ fragmented set of tasks under a single framework.
   to SQL, Text to Python, Text to Chart) under a single data-agent
   framework with one shared underlying structure.
 
-### How to score
+### What to compare
 
-- 9-10: transplants a mature technique in a non-obvious direction with
-  a plausible mechanism; or unifies three or more previously
-  fragmented task families.
-- 6-8: transplants a known idea; or unifies two task families.
-- 3-5: suggests a connection to another domain without concrete
-  mechanism.
-- 1-2: the idea is siloed.
+Identify the shared structure and a boundary case. Hold out a setting during development. Compare with a specialized approach and account for any new adaptation work.
 
-### Grounded example
+## If the researcher requests scores
 
-AFlow (ICLR 2025): transplanted search-based workflow generation from
-neural-architecture-search-style methods to agent pipeline design.
-Broader score 8. Evidence: crossed a domain boundary with a principled
-mechanism.
+Agree on what matters in the decision and use the same criteria for
+each candidate. If a 1–10 rating is useful, define its meaning. For
+example, 1 can mean little expected benefit on this criterion, 5 a useful
+but limited gain, and 10 a gain that would change the decision. Explain
+the judgment in words. Mark irrelevant criteria N/A and missing grounds
+unknown. Never convert missing evidence to a neutral score.
 
-## 7. Scoring rubric
+Keep **potential** and **confidence** separate. A principled but untested
+mechanism can have high potential. State the predicted direction, why,
+what alternative also predicts it, and a test. Do not invent a gain or
+translate a rating into a publication probability. Report the observed
+comparison separately, especially if it contradicts expectations.
 
-For each dimension, assign an integer 1-10 based on the tiers above.
-Then aggregate as follows:
+## Attribution
 
-- Top dimension at 8+ and a second dimension at 6+: this is the
-  paper's thesis. Emphasise these two in the Introduction.
-- Three or more dimensions at 5 or below: the idea is thin. Either
-  find the dimension where the idea really shines and sharpen it, or
-  pivot.
-- All five dimensions at 4 or below: Reject and Pivot.
-- No single dimension reaches 7: the idea is vague. Ask the user to
-  name the single dominant axis before re-evaluating.
-
-## 8. Summary table
-
-| Dimension | Core goal | Entry strategies | Illustrative example |
-|---|---|---|---|
-| Higher | Accuracy and effectiveness gains | Information or modality augmentation; feedback-driven refinement; error-driven root-cause analysis | MCTS inference in Alpha-SQL |
-| Faster | Efficiency and cost reduction | Caching and experience reuse; parallelisation and decoupling; early exit and dynamic routing | Zero-inference data selection in LEAD |
-| Stronger | Robustness and generalisation | Noise and fault tolerance; exception recovery; decoupled representations | Intent-clarification agents |
-| Cheaper | Data or solution cost | LLM-based synthesis; active learning; knowledge distillation | Reverse-synthesis in StatQA |
-| Broader | Cross-domain and unification | Cross-domain transplantation; abstraction and unification | Workflow search in AFlow |
-
-## 9. Common scoring failures
-
-- **Inflation**: scoring every dimension 7 or 8 "to be generous"
-  destroys the signal. Use 5 as the default and justify upward.
-- **Deflation**: scoring every dimension 3 or 4 signals that you did
-  not understand the idea; re-read.
-- **Uncited evidence**: a score without a specific sentence from the
-  user's idea pointing at why is not a real score.
-- **Generic lift suggestions**: "try a different prompt" is not a
-  lift. Name the entry strategy from this file.
-- **Score and verdict mismatch**: a Strong Accept verdict with no
-  dimension above 7 is incoherent. Realign.
-
-## 10. What counts as grounds: data or mechanism
-
-Two kinds of grounds justify scoring a dimension above the default 5, and
-both count:
-
-- **Measured results the user reported.** Quote their own statement as the
-  evidence for the score.
-- **A mechanism argument that holds up**: a clear account of why this
-  mechanism almost necessarily yields this gain. Label such scores
-  explicitly: "mechanism-based, not yet confirmed by data".
-
-A dimension with neither stays at 5, with the note "no grounds given for
-this dimension".
-
-**Do not kill good untested ideas.** Two things must never be conflated:
-
-- **Inventing numbers** is the absolute red line: no experiments means not
-  one percentage or speedup gets written.
-- **Confident qualitative judgment** is exactly what evaluation is for. An
-  untested idea with a solid mechanism **can** score 8 or 9 on a dimension,
-  provided the score is labeled mechanism-based, the driving mechanism is
-  spelled out, and a decisive validation experiment is named. The verdict
-  then reads "worth pursuing, pending the validation experiment".
-
-Do not systematically cap good untested ideas at 7. Zero results means "no
-invented numbers and a mechanism-based label", not "7 is the ceiling and
-Strong Accept is out of reach". Low scores are for mechanisms that are
-hollow; solid mechanisms deserve high scores with the risk stated plainly.
-
-## 11. Attribution discipline
-
-The most common scoring error: crediting a gain to the core mechanism when
-it may come from a peripheral factor: a routing step, a post-processing
-step, a stronger base model, favorable samples, or a weaker baseline.
-
-When an impressive result plausibly comes from anything peripheral, cap the
-affected dimension until a controlled comparison (an ablation) isolates the
-core mechanism's own contribution. This rule is field-general: a chemistry
-yield gain may come from an extra purification step rather than the new
-catalyst; a social-science effect may be driven by sample selection rather
-than the claimed intervention. The test is always the same: remove the
-peripheral step or choice, and ask how much of the gain the core mechanism
-retains. If the answer is "little", the attribution has not been earned.
+When the proposed change also adds routing, post-processing, stronger
+models or favorable samples, credit the measured change only to the
+tested combination. Isolate the component under matched conditions.
+If that is infeasible, identify what remains uncertain and consider
+whether the system-level result still answers the researcher's question.

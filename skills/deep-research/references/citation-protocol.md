@@ -1,52 +1,37 @@
-# Citation verification protocol
+# 引用核验协议
 
-## Two-step verification
+对每一篇候选文献核查身份，对每一条拟引用的陈述核查支持程度。阅读深度随论文角色变化，两步核验适用于所有调研阶段。
 
-For every candidate reference:
+## 第一步，核实文献身份
 
-**Step 1: existence.** Search the full title (or a distinctive fragment plus
-the first author's surname).
-- Found with matching title and authors: existence passes.
-- Found but title or authors differ: flag and confirm whether it is the same
-  work.
-- Not found: grade UNVERIFIABLE; it does not enter the survey. Never keep it
-  with a warning label attached.
+用完整题名或有区分度的题名片段加第一作者检索，核对原始出版页、论文首页、DOI 或可信存档记录的作者、年份和版本。题名变更、同名方法、会议与预印本年份差异都要查清。合并同一工作不同版本并保留所引版本的定位。发现勘误、撤回或结论修订时明确其影响。
 
-**Step 2: quote accuracy.** Does the finding quoted in the text match the
-paper's title and abstract? With metadata only, do not fabricate method
-details or specific numbers.
+用户要求只看所给资料时，核对文件内部题录、正文及提供的出处，并说明未做外部核验。文件名本身无法确认出版事实。若文献身份无法确认，不收入正式引用。可将可读的未发表材料按用户提供的原始材料分析，勿补造出版信息。
 
-## Five-grade verdict
+## 第二步，核实具体表述
 
-| Grade | Meaning | Usable |
-|---|---|---|
-| VERIFIED | exists; quote matches | yes |
-| MINOR | exists; small wording drift | yes, after correction |
-| MAJOR | exists; quote misrepresents it | no, correct or delete |
-| UNVERIFIABLE | existence cannot be confirmed | no |
-| PAYWALL | exists; metadata insufficient for the claim | restricted to metadata-level statements |
+把拟写的每个判断与实际读到的证据比对。核实研究对象、比较方向、条件和例外。直接引语须核对原句和上下文，转述保留限定条件。
 
-## Grey zone means unused
+- 题录只支持书目信息。摘要仅支持明确归于该摘要的概括。搜索结果摘要片段只能帮助定位原作。
+- 关键论文执行[精读流程](close-reading.md)。方法、数值、机制、因果、局限、前后继关系和关键反例都要有对应原文定位。摘要和正文冲突时说明差异。
+- 每个数字回到原表、图或推导，检查单位、分母、平均方式、误差与比较对象。自行换算要说明输入与算法。讨论引用链时，核对被引论文是否真的支持后文转述。
 
-An unconfirmable citation stays out. "There is probably a paper showing X"
-with no retrieval hit: do not cite it. One fewer reference always beats one
-invented reference.
+## 五级分类
 
-In the report body, gaps left by unusable sources use the uniform
-unconfirmed marker, for example "[unconfirmed: no work retrieved in this
-direction]". This is a research report convention, not a paper convention:
-survey reports are working materials addressed to the researcher, so an
-explicit unconfirmed marker is honest signaling there. Paper prose (the
-paper-writer and intro-drafter skills) forbids all such markers; the two
-regimes are different products, and the difference is deliberate.
+逐条判定。同一篇文献可以支持一个描述，同时无法支持另一个机制推断。
 
-## Zero tolerance for invented citations
+| 等级 | 判据 | 处理 |
+| --- | --- | --- |
+| VERIFIED | 身份确认，已读证据足以支持当前表述 | 在已核范围内引用，保留版本和定位 |
+| MINOR | 文献真实，措辞或范围有轻微偏差 | 修正并重新核对后使用 |
+| MAJOR | 文献真实，但主张与证据不符或发生实质夸大 | 删除或按原文重写，重新核实依赖该结论的推断 |
+| UNVERIFIABLE | 无法确认文献身份 | 排除，不能带着警告继续引用 |
+| PAYWALL | 已确认身份，访问限制导致所需原文不可读 | 仅保留可核实的题录信息，说明受影响的判断 |
 
-Detection signals:
+原文缺页、图表不可辨等情况另记具体阅读限制，不要误称遇到付费墙。无法核实的陈述不作证据。检索可用时查找作者公开稿、机构库、正式版和补充材料，仍不可得则明确哪条结论悬而未决。
 
-- a title that matches the point being argued suspiciously perfectly;
-- an author-title-year-venue combination with zero retrieval hits;
-- one author appearing many times in the list but only once in retrieval.
+## 交付前回查
 
-On discovering an invented citation: delete it immediately, then re-examine
-every judgment that depended on it.
+正文引用与文后条目双向对应。逐条确认链接落到所引用的工作，防止同名、版本替换和重复计数。发现虚构条目时立即移除，并重新审视所有依赖它的论断。
+
+调研笔记可以用 `[unconfirmed: ...]` 记录检索或访问缺口。标记只描述缺口，不能替代引用。投稿正文中不使用此类标记。

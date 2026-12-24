@@ -1,121 +1,37 @@
-# Synthesis framework
+# 从证据到研究脉络
 
-## Table of contents
+## 按问题整理证据
 
-1. The three-step flow (extraction, clustering, serial synthesis)
-2. Weaving: in-sentence cross-comparison
-3. Comparison-table design
-4. Presenting contradictions
-5. The per-section skeleton
+先为每篇工作记录问题、方法或论点、观察、适用条件和与其他工作的关系。用一个稳定标识关联同一研究的不同版本。按需给同一篇论文标注多个主题，如“缓存”“长尾延迟”“在线评测”。按主题展示时可以重用它，统计独立证据时只计一次，并标出不同论文共享的样本、数据、基线或实验。
 
-## The three-step flow
+探索领域时优先展示分支和转折。问题明确时围绕候选解释组织。综述可用层级分类、交叉矩阵或按研究问题分节。只在需要计算互斥分组统计时设定归类规则，说明交叉项的处理。
 
-### Step 1: extraction
+## 追踪演化与争议
 
-From each paper, extract four things that bear on the research brief:
+沿一个具体困难向前后追问。早期方案依赖什么？哪篇工作改变了设定、方法或评价尺度？带来了什么证据？后来哪些结果复现、限制或推翻了当时的解释？读完这些工作，今天的问题有何不同？
 
-- **Core finding**: one or two sentences.
-- **Method signature**: what method, and how it differs from the others.
-- **Conditions**: under what conditions the finding holds; known limits.
-- **Relations**: whom it supports, challenges, or extends.
+| 关系 | 写作前查证 | 谨慎之处 |
+| --- | --- | --- |
+| 继承或修正 | 后作明确讨论前作且确实复用或改变关键内容，定位双方原文 | 出现在参考文献表中只能证明引用存在 |
+| 复现或挑战 | 比较原命题、实验条件、估计量、样本独立性与误差 | 不同场景下的反转可以限定适用范围，未必构成反驳 |
+| 并行或汇合 | 相似问题、独立方法、公开时间和可见的关联证据 | 只有时间先后就按时间叙述，不宣称影响、优先权或独立发明 |
+| 调研者归纳 | 给出各自证据位置，解释为什么放在一起 | 明示这是跨论文综合，避免代作者声称存在传承 |
 
-Irrelevant papers are dropped whole at this step.
+有分叉就保留分叉。不要求每篇工作都成为里程碑。读者应能沿每个关键转折找到原文，必要时列“时期与工作、先前困难、实际改变、依据、遗留问题”表。
 
-### Step 2: thematic clustering and MECE taxonomy
+## 比较时先对齐条件
 
-Cluster by **research question or method school**, never by paper. Mark each
-outline node with:
+将可比工作放在一起讨论。实验研究先查数据划分、模型版本、输入、预算、控制条件、指标方向、统计口径、误差和潜在混杂。理论或解释性研究先查定义、前提与材料范围。只有单一来源就明示。可用表格对照导致分歧的条件，无需逐段凑引用数量。
 
-- **Presentation**: paragraph (dense synthesis of several works) or table
-  (side-by-side comparison of three or more comparable works).
-- **Assigned works**: which papers this node may cite.
+遇到矛盾，准确转述各方结论与最有力证据，先检查是不是在回答同一问题。无法对齐时，不直接排名或平均结果。区分“原文未报告”“本次未核实”“不适用”。若有理由更信其中一方，说清理由和边界。若两种解释都成立，指出怎样才能区分。
 
-Taxonomy rules:
+## 从未解分歧提出研究机会
 
-- Axes mutually exclusive, collectively exhaustive.
-- An empty cell is a gap, and a gap is a finding ("no work applies X to Y"
-  is a result worth reporting).
-- Papers that straddle categories get discussed explicitly; they challenge
-  the axis and are often the most insightful.
-- If one axis produces too many straddlers, change the axis.
+把每个候选机会写成可以被质疑的建议。不要把缺一个表格单元、没有读到全文或临时搜索不到文献当作创新依据。
 
-### Step 3: serial section synthesis
+1. 指向具体原文及未解决的条件或反例。说明解决它会改变什么认识或选择。
+2. 用同义词、相邻学科用语、后续引用和反方结果复查。若已有回答，更新问题或撤回机会。受限于给定资料时标明尚未外部查新。
+3. 提出有不同预测的解释和最小验证，交代比较条件、关键观察量、哪种结果会让建议失去价值。理论工作可从特例、反例或证明缺口开始。
+4. 多个方向可按信息价值、可行性、证据基础和用户资源比较。只有研究者需要展开实验方案时才进一步衔接 `idea-evaluator`。
 
-Write section by section in outline order. Each section's input is the
-brief, the works assigned to that section, and the sections already
-written. Serial, not parallel: parallel drafting produces duplication,
-style drift, and missing transitions.
-
-Constraint inherited from step 2: each section cites only its assigned
-works. Writing from "whatever I remember of the pool" is how citations
-drift.
-
-## Weaving: in-sentence cross-comparison
-
-This is the measurable difference between a survey and a search-result
-summary. Human-written surveys compare several works inside one sentence;
-naive generation summarizes papers one at a time in isolation.
-
-**Anti-pattern (serial listing)**:
-
-> Smith et al. (2024) proposed method A for task X and achieved 85 percent
-> accuracy. Lee et al. (2025) proposed method B for task X and achieved 87
-> percent.
-
-**Pattern (in-sentence comparison)**:
-
-> While Smith et al. [1] and Lee et al. [2] both target task X, they take
-> fundamentally different routes: Smith et al. lean on retrieval
-> augmentation, reaching 85 percent, whereas Lee et al. rely on in-context
-> learning, reaching 87 percent at three times the inference cost. Wang et
-> al. [3] further show the retrieval-based strategy generalizes better to
-> the related task Y, suggesting broader applicability despite the lower
-> headline number.
-
-**Operating rule**: compare verified works within a sentence when they address a common question under comparable conditions. With a single source, identify the scope and absence of corroboration. With no usable sources, report the search gap.
-
-## Comparison-table design
-
-- Columns are comparison dimensions (method trait, strength, limitation,
-  metric), not paper attributes.
-- Rows are the works.
-- **The caption states the conclusion** ("retrieval methods lead on recall
-  but cost 3-5x the latency of end-to-end methods").
-- Missing information reads "not reported"; cells are never left blank and
-  never filled with invented numbers.
-- Drop sparse columns (a dimension only one or two works report does not
-  deserve a column).
-
-## Presenting contradictions
-
-Contradictions between works are among the most valuable content a survey
-has. **Do not average them away.**
-
-When A finds X effective and B finds X ineffective:
-
-1. Present both findings plainly.
-2. Analyze the condition differences (dataset, metric, setting, sample
-   size).
-3. If a judgment is possible, give the lean ("under condition Z, B's
-   evidence is stronger").
-4. If not, say so: "current evidence does not decide this; a test under W
-   would".
-
-Never: write "this is debated" and move on; average the two; cite only the
-side that fits the narrative.
-
-## The per-section skeleton (run before writing every section)
-
-1. **Claim**: what do these works, taken together, tell us? Not "what does
-   this section cover".
-2. **Strongest supporting evidence**: which works, and does independent
-   convergence exist?
-3. **Counter-evidence or qualifications**: which works contradict or bound
-   the claim?
-4. **Condition differences**: what explains the disagreement?
-5. **Cross-section links**: what does this section support or challenge
-   elsewhere?
-
-The skeleton is never printed; it drives the prose. Self-check afterwards:
-delete the citations mentally; if what remains is still an argued judgment
-rather than a list of facts, the section is sound.
+**假想例子。** 一项研究只报告热缓存延迟，另一项研究报告低复用时的端到端耗时。两者不能直接判胜负。可先查是否有人在同一负载上计入构建成本。若仍未解决，固定请求序列和硬件，改变复用次数，同时计入构建与失效的开销。若优势随复用增加才出现，下一步研究适用边界。若优势始终不存在，先复核原先的计时口径。这是调研者提出的验证方案。

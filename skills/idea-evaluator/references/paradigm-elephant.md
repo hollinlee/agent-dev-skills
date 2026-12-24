@@ -7,7 +7,7 @@
 3. Technique B: corner-case cataloguing
 4. Worked example: large-scale schema linking
 5. Worked example: multi-agent collaboration for complex tasks
-6. What to ignore
+6. When to dig deeper
 
 ## 1. Core idea
 
@@ -25,7 +25,7 @@ and inside the corner cases where current methods fail silently.
 
 ### Procedure
 
-1. Identify three practitioners (industry engineers, deployed-system
+1. Identify practitioners (industry engineers, deployed-system
    operators, or domain experts) who use the field's outputs in
    production.
 2. Ask them: what is the single biggest pain-point they hit every
@@ -42,8 +42,7 @@ and inside the corner cases where current methods fail silently.
   exist.
 - A rigorous formalisation would require new evaluation metrics, not
   just a new dataset in an existing format.
-- The pain-point has been stable for at least two years; it is not a
-  passing artefact of one tool version.
+- The pain-point recurs across relevant conditions or exposes an important boundary.
 
 ## 3. Technique B: corner-case cataloguing
 
@@ -61,7 +60,7 @@ and inside the corner cases where current methods fail silently.
 
 ### Signals a corner case is an elephant
 
-- Frequent: appears in at least 10 percent of real-world inputs.
+- Consequential: assess both frequency and cost per failure.
 - Systematic: the same class of input consistently fails.
 - Unaddressed: searching the literature surfaces no direct work on
   this failure mode.
@@ -97,16 +96,10 @@ and inside the corner cases where current methods fail silently.
 - **Impact**: a new class of papers around agent orchestration rather
   than agent intelligence.
 
-## 6. What to ignore
+## 6. When to dig deeper
 
-- **Engineering pain-points**: "my deployment tool is slow" is
-  valuable to the practitioner but is not research-grade.
-- **One-off failures**: a single viral bug is not an elephant.
-- **Already-formalised problems**: if the literature already has a
-  subfield for this, the elephant has been captured. Move on.
-- **Pain-points that are solvable by the next model release**: if
-  scaling alone is expected to solve it, the reframing is premature.
-- **Elephants outside the user's reach**: some elephants require
-  institutional infrastructure (industry partnerships, proprietary
-  data) a PhD student cannot access alone. Record on the Hamming's
-  list and defer.
+A single failure can disprove a universal claim. To assess prevalence,
+sample representative cases. For an engineering bottleneck, ask which
+constraint recurs across implementations. When prior work addresses the
+problem, locate any unresolved boundary. If a new model might fix it,
+test that explanation before assuming the problem has disappeared.

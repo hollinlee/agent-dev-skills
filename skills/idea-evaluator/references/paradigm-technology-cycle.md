@@ -26,8 +26,7 @@ became unbounded.
 
 ### Procedure
 
-1. Identify two or three technology shifts in the last 18 months
-   that touch the subfield. Shifts can be hardware (GPU, NVM, RDMA),
+1. Identify a relevant change in capability or cost. Shifts can be hardware (GPU, NVM, RDMA),
    software (foundation models, serverless), or cost-curve
    (inference cost, storage cost).
 2. For each shift, list the architectural assumptions it changes.
@@ -43,8 +42,7 @@ became unbounded.
   of the same).
 - Production deployments start adopting the shift before academia
   publishes on it.
-- At least two major vendors or open-source projects converge on the
-  new technology.
+- Independent implementations show a similar change.
 
 ## 3. Technique B: unlimited-resource thought experiment
 
@@ -74,9 +72,9 @@ central, became peripheral.
 - **Shift**: byte-addressable non-volatile memory (NVM) arrives;
   storage is now persistent and byte-level addressable at near-DRAM
   speeds.
-- **Port approach (wrong)**: run traditional disk-oriented databases
+- **Port approach for comparison**: run traditional disk-oriented databases
   on NVM with minor tuning.
-- **First-principles approach (right)**: if storage is persistent and
+- **First-principles approach**: if storage is persistent and
   byte-addressable, does the database still need a Buffer Pool? Does
   it still need Write-Ahead Logging in its traditional form?
 - **Reframing**: a new generation of databases designed for
@@ -101,16 +99,8 @@ central, became peripheral.
 
 ## 6. How to tell a real shift from hype
 
-- **Real shift**: cost curve has actually moved; production systems
-  have deployed the new capability for at least six months; multiple
-  independent teams are exploring it.
-- **Hype**: cost curve has moved in one vendor's roadmap slides;
-  production systems have tried and reverted; exploration is
-  concentrated in a single research group.
-- **Premature shift**: the capability exists but at scale that only
-  very large labs can access. Reframing is valid on paper but
-  unpublishable by a typical student without institutional backing.
-  Record on the Hamming's list.
-- **Late shift**: the shift happened three or more years ago and the
-  subfield has already absorbed it. Reframing opportunity is closed;
-  focus on incremental gains within the new paradigm instead.
+Compare measured costs, independent implementations and deployment
+conditions. A roadmap is a hypothesis. When only a few labs have access,
+look for a smaller experiment that preserves the constraint of interest
+and state the gap to deployment. Judge remaining opportunities by what
+current work leaves unexplained, regardless of when the shift started.

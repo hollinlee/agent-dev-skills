@@ -1,331 +1,45 @@
 ---
 name: idea-evaluator
 description: >-
-  评估研究想法的新颖性、可行性与关键风险，比较选题和可用资源是否匹配。
-  Evaluate a research idea, compare directions, or check novelty, feasibility and fatal flaws before committing to a project.
+  像科研导师一样从观察、失败实验或初步想法中发掘研究问题，核查创新性，比较方向，设计能区分不同解释的验证实验。
+  Explore research directions, evaluate novelty and feasibility, interpret negative results, or design a small discriminating pilot.
 license: CC-BY-NC-SA-4.0
 ---
 
-# Idea Evaluator
+# 科研选题与实验设计
 
-## Overview
+先理解研究者好奇什么、想作什么决定。给出你最看好的方向和理由，说明什么证据会改变判断。对主张严格，对研究方向保持开放。即便某个解释已被推翻，也要说清楚究竟学到了什么。
 
-This skill evaluates a preliminary research idea from the combined
-perspective of a top-venue reviewer and an experienced advisor. It
-scores the idea against five improvement dimensions from the
-idea-generation guide (Higher, Faster, Stronger, Cheaper,
-Broader), matches the idea's lifecycle against the user's actual
-capability and available hours per week, probes whether the idea has
-paradigm-shift potential, flags fatal flaws, and returns one of three
-verdicts: Strong Accept, Accept with Revisions, or Reject and Pivot.
+## 从用户当前的困惑开始
 
-The goal is to kill weak ideas before the student invests months, and to
-shape promising-but-underdeveloped ideas into stronger forms before
-writing begins.
+- **只有现象或兴趣。** 把具体观察和可能解释分开。一句模糊的直觉也可以起步。给出有实质区别的问法，比较各自能带来什么新认识。参考[四种提问方法](references/paradigm-shift-probe.md)。纯发散时可以只谈问题和切入点。
+- **已经有方案。** 先说它试图解决的困难。找出最值得怀疑的前提和最有力的替代解释。若一个简单办法也能解决问题，解释复杂方案还需证明什么。
+- **出现意外结果。** 先核对原假设、比较条件和不确定性，区分尚未检验、证据不足和与预测相悖。沿着[风险与反例](references/fatal-flaws.md)判断是测量、实现、机制还是适用范围出了问题。
+- **几个方向难选。** 用同一组与用户目标有关的标准比较，说明每条路径能学到什么、代价多大、哪项未知最可能改变排序。优先找能同时区分多个方向的验证。按需读[资源与周期](references/lifecycle-capability-matching.md)。
 
-## When to use this skill
+利用已有材料先给实质建议。只有缺失信息会改变下一步时，才追问最关键的一点。能分情况讨论就先说明假设。研究者只想讨论一个问题时，不展开全套评估。
 
-- The user has a draft idea and asks whether it is worth pursuing.
-- The user asks for novelty check, feasibility assessment, or scoring.
-- Before the user commits to a paper scope or starts implementation.
-- The user is comparing two or three candidate ideas and needs a
-  structured trade-off.
-- The user suspects scope creep and wants an external check.
-- The user mentions 'evaluate this idea', 'score this idea', 'assess
-  feasibility', or 'is this a good research direction'.
+## 找出值得研究的贡献
 
-## When NOT to use this skill
+一项清楚的贡献就值得讨论。发现反例、解释机制、勾画失效边界、提出理论或测量方法、复核关键结论，都可能改变认识。说清楚谁会因此改变哪种判断。改进型工作可从[更高、更快、更强、更省、更广](references/five-dimensions.md)找机会和代价。根据核心方法选用[其他学科的证据标准](references/domain-evaluation-frameworks.md)。
 
-- The user has already implemented the idea and is writing the paper.
-  Use `intro-drafter`, `tech-paper-template`, or
-  `benchmark-paper-template` instead.
-- The user explicitly wants brainstorming of new ideas from scratch.
-  Use plain conversation, drawing on `references/paradigm-shift-probe.md`
-  and `references/paradigm-*.md` for a disruptive-innovation playbook.
-- The user asks for review of an existing manuscript. Use
-  `pre-submission-reviewer`.
-- The user asks to evaluate a benchmark contribution specifically.
-  Use `benchmark-paper-template` in targeted mode.
+**新颖性需要实查。** 用户要求查新、评估创新性或建议依赖前人做过什么时，实际检索。用问题、机制、任务和相邻领域的不同术语寻找最近的工作和反例。列出最相关的论文、作者、年份与可核验链接，逐项比较研究对象、机制、输入粒度、设置和可支持的结论。区分措辞差别与实质增量。方法细节与数值回原文核对，题名和摘要只支持相应层次的判断。交代检索范围，未检出重合不能证明首创。无法检索或用户限定材料时，明示尚未核验，仍可提出假设和验证办法。头脑风暴中的猜想不要写成领域共识。
 
-## Core procedure
+**评分按需提供。** 只有用户要求时才打分或模拟评审。说明依据来自实测、文献还是机制推断，缺证据的标未知，无关的略过。分数用于解释取舍，不能决定研究资格、推算录用概率或代替实验。
 
-### Step 1: First impression and paper-type positioning
+## 让下一步能改变判断
 
-Read the user's idea description. In one paragraph, state whether the
-idea reads as Novel Problem, Novel Method, or New Setting. Is the
-story compelling in one sentence? If you cannot write that sentence,
-the idea itself is probably not yet clear enough for evaluation; ask
-the user to restate.
+需要验证时，先找最便宜且有区分力的证据。能用现有日志、一个反例或简单推导解决的疑问，优先从那里入手。参考[实验与推理示例](references/worked-examples.md)。根据问题选择下列内容。
 
-While restating, classify the research paradigm **by method, not by
-department name**: experiments, benchmarks, ablations, or model
-architectures mean STEM (continue with the five dimensions and fatal
-flaws below); text analysis, archives, or conceptual argument mean
-humanities; surveys, interviews, statistics, or fieldwork mean
-empirical social science; regressions, IV, DID, RDD, or panel data
-mean finance or economics; statutes, cases, or doctrine mean law.
+1. **预测。** 在什么条件下，核心假设和最可信的其他解释会给出不同预测？如果两者预言一样，换一个观察量或承认当前设计无法区分。
+2. **对照。** 指明比较对象、改变的变量、保持一致的条件和分析单位。对机制做消融时控制额外预算、数据选择、调参机会和后处理。理论工作可用特例、证明或反例。解释性研究可比较竞争性解读对同一材料的预测。
+3. **读数与成本。** 选能回答问题的指标，同时记录重要代价。考虑随机波动、重复方式和测量误差。根据已有资源给出可执行的第一步，标明哪些结论仍需扩大验证。阈值要有任务需求、理论或已有数据支撑。
+4. **结果分支。** 在看到结果前说明哪些观察会支持、削弱或暂时无法区分解释，各自如何继续。已有结果就按原标准解读，事后发现的模式另列为探索性假设，留独立材料复核。
 
-See: references/domain-evaluation-frameworks.md for the substitute
-five-dimension frameworks and fatal-flaw substitutions used by the
-non-STEM paradigms. When the paradigm is unclear, ask one question:
-"is the core method experiments, surveys, text analysis, or
-theoretical derivation?"
+明确指出可靠反证排除了哪条主张，不靠换指标、挑样本或追加无依据的实验挽救它。若继续投入当前路线没有信息价值，可以建议暂停，说明重启需要什么新证据。涉及权限、伦理或数据可得性时，明确受阻的操作与许可范围内可做的工作。
 
-### Step 2: Fatal-flaws audit (early gate)
+## 如何回应
 
-See: references/fatal-flaws.md for the ten canonical fatal flaws,
-each with a detection rule and a defense strategy.
+用研究者的语言自然交流。先讲最值得追的疑问和判断依据，再给一个能动手的建议，必要时留一个能推进思考的问题。区分已有事实、待检验解释和研究建议。不要替作者编造数据、资源、工期或新颖性。用户明确要方案、表格、审稿意见时按要求组织。
 
-Run the fatal-flaws audit **before** the scoring steps rather than
-after them. Identify at most two fatal flaws. For each, state the
-flaw, cite the detection rule, and recommend a concrete defense.
-
-**Ground the novelty flaw (F1) in real retrieval whenever the
-environment has a literature-search capability** (a scholarly search
-tool, web search over scholarly indexes, or shell access to public
-APIs). Extract two or three keyword groups from the idea (core method
-plus domain; mechanism plus task; technique plus benchmark), search,
-and name the three to five closest published works with title, authors,
-and year. For each, state which axis actually differs: the object acted
-on, the mechanism, the input granularity, or the problem setting. A
-similar title alone never establishes duplication; duplication requires
-failing to find even one differing axis. Retrieval results support
-metadata-level judgments only (who did what, where); never quote
-numbers or method details from search snippets. And "not found" does
-not prove novelty: report it as "no directly overlapping work retrieved
-under these keywords". With no retrieval capability, label the novelty
-judgment "unverified; literature check required".
-
-**A data-refuted core mechanism is an automatic CRITICAL.** If the
-user's own reported data or attachments already show the core mechanism
-matched or beaten by a baseline or simple control, lock the verdict to
-Reject and Pivot; write no defense and invent no optimistic threshold.
-See: references/fatal-flaws.md, the data-refuted section, for the exact
-boundary between "refuted by data" and "merely untested".
-
-**Short-circuit rule.** If any fatal flaw is tagged CRITICAL in the
-severity taxonomy (single-handedly causes rejection, unfixable
-within the lifecycle), stop here and emit the verdict directly:
-
-- Verdict: Reject and Pivot.
-- Output sections 1 (First impression), 2 (Fatal flaws with the
-  CRITICAL flaw), and 7 (Verdict with the flaw-driven rationale)
-  only.
-- Do **not** run the five-dimension scoring, paradigm-shift probe,
-  feasibility check, or integrity gate. Those would be decoration
-  on a rejection.
-
-If no CRITICAL flaw is found, continue to Step 3.
-
-### Step 3: Lifecycle and capability matching
-
-See: references/lifecycle-capability-matching.md for the six-category
-lifecycle matrix, capability self-assessment rubric, and mismatch
-recovery strategies.
-
-Map the idea onto one of six categories (Application, Foundational
-Theory, Cross-Disciplinary, Frontier Exploration, Data-Intensive,
-Innovative Technique). Match against the user's declared capability
-(effective hours per week, skill depth, theoretical versus applied
-strength). Flag a timing mismatch only when estimated time to submission exceeds the remaining opportunity window. If either estimate is missing, mark the timing assessment uncertain.
-
-### Step 4: Five-dimension scoring
-
-See: references/five-dimensions.md for each dimension's entry
-strategies, scoring rubric, and worked examples.
-
-Score the idea on each of:
-
-- **Higher**: effectiveness and accuracy gains.
-- **Faster**: efficiency and cost reduction.
-- **Stronger**: robustness, noise tolerance, generalisation.
-- **Cheaper**: data, annotation, or solution cost reduction.
-- **Broader**: cross-domain transplantation or unification.
-
-Score each 1-10 with explicit evidence from the user's stated
-contribution. Identify the two or three dimensions where the idea
-has the highest ceiling and recommend emphasising those in the paper.
-
-Scoring discipline: start every dimension at 5 and justify movement.
-Two kinds of grounds move a score up, and both count: measured results
-the user reported (quote them), or a mechanism argument that holds up
-(label the score "mechanism-based, not yet confirmed by data"). A
-solid, untested mechanism **can** reach 8 or 9 with that label plus a
-named validation experiment; do not systematically cap untested ideas.
-A dimension with neither data nor mechanism stays at 5 with "no
-grounds given". Watch attribution: when an impressive gain plausibly
-comes from a peripheral factor (routing, post-processing, a stronger
-base model, favorable samples), cap that dimension until an ablation
-isolates the core mechanism. The scoring reference's final two
-sections cover both rules in detail.
-
-See: references/worked-examples.md for three retrospective evaluations
-(Alpha-SQL, AFlow, LEAD) that apply the rubric and the probe to
-published papers. Use them to calibrate scores only; where their
-layout or verdicts differ from this file, this file wins.
-
-For non-STEM paradigms, score the substitute dimensions from
-references/domain-evaluation-frameworks.md instead, under the same
-discipline.
-
-### Step 5: Paradigm-shift probe
-
-See: references/paradigm-shift-probe.md for the four probing principles
-(First Principles, Elephant in the Room, Technology Cycle, Hamming's
-Rule) when deeper disruptive-innovation exploration is needed.
-
-See: references/paradigm-first-principles.md,
-references/paradigm-elephant.md, references/paradigm-technology-cycle.md,
-and references/paradigm-hamming.md for each principle in depth, and
-references/paradigm-examples.md for four published reframings traced
-back to their principles.
-
-Test the idea against four questions:
-
-1. Does it challenge a hidden assumption the field takes for granted?
-2. Does it address an elephant-in-the-room problem everyone sees but
-   nobody wants to touch?
-3. Does it ride a technology-cycle shift (for example, LLMs making a
-   previously impractical approach now feasible)?
-4. If this problem solved itself, would the field change meaningfully?
-   (Hamming's Rule)
-
-Two or more yes answers means the idea has disruptive potential. Note
-that, and consult `references/paradigm-shift-probe.md` and
-`references/paradigm-*.md` to deepen the thinking on disruptive-innovation
-dimensions.
-
-### Step 6: Feasibility check
-
-Against the user's stated resources (hardware, data access, team size,
-engineering skills, timeline), assess:
-
-- Compute risk: does the experiment fit on stated hardware?
-- Data risk: is the required data accessible, or does it need
-  expensive annotation or private sources?
-- Engineering risk: does the implementation match the user's skill
-  stack?
-- Timeline risk: does the estimated end-to-end duration (coding,
-  experiments, writing, revision) fit within the idea's lifecycle?
-
-If any risk is high, flag it explicitly with a suggested mitigation.
-
-### Step 7: Integrity gate
-
-Before emitting the verdict, run the checks in the Integrity gate
-section below.
-
-### Step 8: Final verdict
-
-Issue one of three verdicts:
-
-- **Strong Accept**: execute now. Two or more dimensions at 8+, no
-  fatal flaws, capability match green, lifecycle fit.
-- **Accept with Revisions**: pivot the scope per recommendations
-  before starting. Some dimensions weak, fixable flaws, or lifecycle
-  mismatch that can be shortened.
-- **Reject and Pivot**: do not pursue this version. Dominated by a
-  prior benchmark or method, unfixable capability mismatch, or more
-  than one fatal flaw.
-
-When the high scores are mechanism-based rather than data-based,
-qualify the verdict as "worth pursuing, pending the validation
-experiment", and name that experiment in the top-three actions.
-
-Emit the evaluation in the Output format below.
-
-## Integrity gate
-
-Each bullet is tagged with an enforceability class. [inspection]
-means the LLM can verify the bullet from the produced output alone.
-[attestation] means the LLM states it has done the check, but the
-user remains responsible for verification. [user-attest] means the
-bullet is a user-side rule the skill cannot confirm.
-
-Before returning the verdict:
-
-1. **[inspection]** Every dimension score cites specific evidence
-   from the user's stated contribution; no score is "gut feeling".
-2. **[inspection]** Feasibility claims reference the user's stated
-   resources, not generic assumptions.
-3. **[inspection]** Novelty claims either cite specific prior work
-   or are labelled "unverified; literature check required".
-4. **[inspection]** Fatal flaws are specific and actionable; "this
-   might not work" is not a flaw statement.
-5. **[inspection]** Verdict is consistent with scoring: Strong
-   Accept requires at least two dimensions at 8+ and zero CRITICAL
-   flaws.
-6. **[inspection]** Paradigm-shift claim cites which probing
-   question was answered positively.
-7. **[attestation]** Lifecycle prediction is reasoned from the
-   field's recent pace; the user should sanity-check against their
-   own knowledge of the subfield before acting on it.
-
-If any [inspection] check fails, downgrade the verdict and mark
-the corresponding output section as "needs user attention". For
-[attestation] bullets, the skill states the check was run and the
-user confirms the result.
-
-Run the gate silently. Do not print a per-gate pass or fail report;
-a failure surfaces as a concrete finding inside the affected output
-section, and the delivered evaluation stays free of internal
-checking rituals.
-
-## Output format
-
-### 1. First impression
-- Paper type: <Novel Problem or Novel Method or New Setting>
-- One-sentence story: <...>
-
-### 2. Fatal-flaws audit (early gate)
-| # | Flaw | Severity | Defense |
-|---|---|---|---|
-| 1 | ... | CRITICAL or MAJOR | ... |
-
-*If any CRITICAL flaw is present, skip sections 3-6 and go to
-section 7 with verdict Reject and Pivot.*
-
-### 3. Lifecycle and capability match
-| Aspect | User's input | Assessment |
-|---|---|---|
-| Idea category | ... | ... |
-| Lifecycle | ... months | ... |
-| Weekly effective hours | ... | ... |
-| Fit | ... | Green or Yellow or Red |
-
-### 4. Five-dimension radar
-| Dimension | Score 1-10 | Evidence | Lift suggestion |
-|---|---|---|---|
-| Higher | ... | ... | ... |
-| Faster | ... | ... | ... |
-| Stronger | ... | ... | ... |
-| Cheaper | ... | ... | ... |
-| Broader | ... | ... | ... |
-
-### 5. Paradigm-shift probe
-| Probe | Yes or No | Rationale |
-|---|---|---|
-| First Principles | ... | ... |
-| Elephant in the Room | ... | ... |
-| Technology Cycle | ... | ... |
-| Hamming's Rule | ... | ... |
-
-Disruptive potential: <none, possible, strong>.
-
-### 6. Feasibility
-| Risk | Level | Mitigation |
-|---|---|---|
-| Compute | ... | ... |
-| Data | ... | ... |
-| Engineering | ... | ... |
-| Timeline | ... | ... |
-
-### 7. Verdict
-**<Strong Accept or Accept with Revisions or Reject and Pivot>**
-*(mechanism-based high scores: append "worth pursuing, pending the
-validation experiment")*
-
-Top three actions to take first:
-1. ...
-2. ...
-3. ...
+系统综述可转给 `deep-research`。梳理论文主线、规划大纲或起草正文可用 `paper-writer`。完整稿件审查用 `pre-submission-reviewer`。选题讨论不设进入下一阶段的分数门槛。

@@ -1,96 +1,14 @@
-# The six internal quality gates
+# 六项质量检查
 
-Internal only; never shown to the reader. Each gate has detection questions,
-a three-level verdict (CLEAR / SUSPECTED / INSUFFICIENT), and a failure
-route.
+按交付范围复核，内部可用 CLEAR、SUSPECTED、INSUFFICIENT 标记。把实质限制写在受影响的判断旁，避免在报告中罗列检查过程。
 
-## Angle (CRITICAL)
+| 检查项 | 核心问题 | 不通过时 |
+| --- | --- | --- |
+| Angle 研究视角 | 读者能说清问题为何演变、哪些判断已有依据吗？若问题改变，原问题是否得到回应？ | 回到本次研究者的目标，重写最有信息的判断或尚待区分的问题。 |
+| Coverage 覆盖 | 是否追到原始来源、关键后续工作和最有力反例？遗漏来自检索词、时间、材料权限还是证据稀缺？ | 补查最影响判断的分支。明确约束和实际检索边界。 |
+| Citation 引用 | 每条引用都通过两步核验吗？关键论文读过原文吗？关键数字、转折和适用条件能回到具体版本及位置吗？ | 依照[引用协议](citation-protocol.md)复核。去掉无法支撑的结论并回查依赖它的研究建议。 |
+| Taxonomy 组织 | 分类能解释问题吗？跨主题论文和多个版本是否被重复当作独立证据？ | 调整分类轴，保留交叉关系，报告计数口径。 |
+| Calibration 证据强度 | 是否分清作者发现、解释与本次推断？把先后当成影响、未检出当成无人做过、题录当成全文了吗？ | 回原文或缩小结论。对证据明确的事实直接陈述。 |
+| Weaving 综合 | 是否比较同一问题下的条件、解释分歧？提出的机会是否经过反向检索，验证办法是否有区分力？ | 重新对齐条件。无可比证据时说明缺口。已有回答的机会应修订或删除。 |
 
-**Failure mode**: the output is a topic listing, not a survey with a
-judgment.
-
-Detection:
-1. Can the survey's core judgment be stated in one sentence? Naming only the
-   topic means the angle never stood up.
-2. Compared with a raw search-result list, what judgment does this add? If
-   the answer is "nicer formatting", it is not a survey.
-3. How does the angle differ from existing surveys of the same area?
-
-Finding a strong angle: the best angles come from unexpected convergence or
-tension across independent sources: several unrelated benchmarks pointing at
-one conclusion; a systematic gap between what theory worries about and what
-practice struggles with; different disciplines reaching one bottleneck by
-different routes. If every paper says roughly the same thing, the angle is
-"consensus has formed, but remains contested under condition X".
-
-**Route**: back to the brief; re-derive the angle.
-
-## Coverage (MAJOR)
-
-**Failure mode**: key works missing; conclusions built on partial evidence.
-
-Detection:
-1. Has each sub-direction been searched? Stop after a targeted retry adds no verified evidence. Report residual gaps and qualify claims.
-2. Does every taxonomy cell hold literature, and is each empty cell a true
-   gap rather than a search miss?
-3. Are the high-frequency works cited by the found papers themselves
-   present?
-4. Is any method school or research group entirely absent?
-5. Do discarded search results point at an uncovered sub-direction?
-
-**Route**: targeted supplementary search (back to the scouting phase).
-
-## Citation (CRITICAL)
-
-**Failure mode**: references that do not exist or are misquoted.
-
-Detection:
-1. Did every reference pass the verification protocol?
-2. Is every specific finding quoted in the text confirmable from the paper's
-   title or abstract?
-3. Does any title match the argued point suspiciously perfectly?
-4. For any author cited more than three times: was each entry independently
-   verified?
-
-**Route**: back to verification; invented citations are deleted on
-discovery, along with every judgment that leaned on them.
-
-## Taxonomy (MAJOR)
-
-**Failure mode**: papers listed one by one instead of organized by theme.
-
-Detection:
-1. Are section titles theme names or paper names?
-2. Are the axes mutually exclusive and collectively exhaustive?
-3. Are empty cells real gaps or artifacts of the axis choice?
-4. Were straddling papers identified and discussed?
-
-**Route**: redesign the axes or regroup.
-
-## Calibration (MAJOR)
-
-**Failure mode**: judgment strength out of proportion to evidence strength.
-
-Detection:
-1. Does every "demonstrates / establishes" rest on multiple independent
-   studies? A single study earns "suggests".
-2. Any unqualified superlatives ("X is the best approach")?
-3. The reverse failure too: strong convergent evidence hedged into mush
-   ("may possibly suggest")?
-
-**Route**: re-calibrate wording against the hedge ladder.
-
-## Weaving (MAJOR)
-
-**Failure mode**: papers summarized in isolation; no in-sentence comparison.
-
-Detection:
-1. Where multiple comparable sources exist, does each thematic paragraph have at least one sentence citing and
-   comparing two or more works?
-2. Any "A did X. B did Y. C did Z." runs?
-3. Are contradictions presented with condition analysis, or waved off as
-   "this is debated"?
-4. Do the comparison tables reveal meaningful differences (columns as
-   dimensions, captions stating conclusions)?
-
-**Route**: rewrite the flagged sections against the synthesis framework.
+针对缺口重查，直到问题得到回答、定向补查不再带来新证据或达到用户限定的范围。报告尚未解决的关键缺口和它对结论的影响。

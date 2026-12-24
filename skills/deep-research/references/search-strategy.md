@@ -1,5 +1,19 @@
 # Search strategy
 
+## Follow the question
+
+Start with the supplied topic, puzzle, paper or working question. For
+exploration, collect the terms used by different groups and allow a
+better question to emerge. For a specific decision, search for close
+alternatives and counterexamples. For a review, record the sources,
+dates, queries, inclusion rules, version choices and exclusions needed
+to interpret coverage. Respect any fixed review protocol.
+
+Choose relevant perspectives from mainstream methods, critiques,
+neighboring fields, measurement design and applications. If sources
+are limited to a supplied collection, search within that collection
+and distinguish bibliography leads from documents actually inspected.
+
 ## Keyword construction
 
 Keywords are constructed systematically, not free-associated. Patterns:
@@ -12,7 +26,7 @@ Keywords are constructed systematically, not free-associated. Patterns:
 - "chain of thought" + "scientific reasoning"
 
 **Pattern 3: field + survey / benchmark / meta-analysis**
-- "LLM agent survey 2025 2026"
+- "LLM agent survey"
 - "social media adolescent mental health meta-analysis"
 
 **Pattern 4: key researcher x direction** (when the brief names specific
@@ -24,13 +38,20 @@ researchers)
 - extract key terms from already-found core papers; search what they cite
   and what cites them
 
-Try at least one round per pattern. In multi-perspective search, each
-perspective uses one or two patterns; three to five perspectives at about
-two rounds each sets the floor, with no ceiling: coverage decides.
+Select queries that could change the answer. Search both older terminology
+and current names. Follow foundational citations back to their original
+claims. Look forward for replications, revisions, errata, failed attempts
+and competing explanations. Inspect the citing passage to establish
+the relationship. Do not infer influence from citation count or date.
+When checking a potential gap, search for work that would close it.
+
+Keep track of papers needing full text. Try official versions, public
+author copies and institutional repositories before declaring a key text
+unavailable. Record the version actually read.
 
 ## Blind-spot discovery
 
-After the second round, run a blind-spot check:
+Before concluding, check the most consequential blind spots.
 
 1. **Coverage**: does every sub-direction of the brief have verified evidence, or a documented gap after targeted follow-up?
 2. **School check**: is any method school entirely absent?

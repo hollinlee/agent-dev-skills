@@ -8,27 +8,34 @@ drains the survey of judgment.
 
 ## The ladder
 
+Consider evidence quality, scope and independence. The same data
+reused in several papers provide limited corroboration. A single paper
+can report its own observation directly. A valid counterexample can
+refute a universal claim. Treat a proposed explanation as a hypothesis.
+
+
 ### Strong (multiple independent studies agree; meta-analysis; large-scale validation)
 
 - English: demonstrate, establish, show, confirm; consistently, robustly
 - Chinese: 表明、证实、确立；一致地、稳健地
 
-### Medium (two or three studies; bounded conditions)
+### Medium (support under bounded conditions)
 
 - English: suggest, indicate, support the view that, be consistent with,
   point to
 - Chinese: 提示、说明、支持……的看法、与……一致、指向
 
-### Weak (one or two studies, or mechanism-only argument)
+### Weak (limited evidence or a proposed mechanism)
 
 - English: may, might, could, appears to, seems likely
 - Chinese: 可能、或许、似乎、看来
 
-### No evidence
+### Search limits
 
-- English: to our knowledge, no study has examined; it remains an open
-  question
-- Chinese: 据检索结果，尚无研究考察过；仍是一个开放问题
+- “We found no direct test in the sources and date range reviewed.”
+- “在本次检索范围内，未找到直接检验这一解释的证据。”
+- When the full text was unavailable, state the access limit. Do not infer
+  that the authors omitted an analysis.
 
 ## Common failures
 

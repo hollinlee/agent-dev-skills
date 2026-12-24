@@ -1,4 +1,4 @@
 interface:
-  display_name: "审稿意见回应策略"
-  short_description: "按审稿意见逐条制定回应策略，定位可引用的证据和仍需补做的实验"
-  default_prompt: "请用 $rebuttal-guidance 逐条分析这份审稿意见，列出回应顺序、证据位置和仍需补充的材料。"
+  display_name: "审稿意见分析与回复"
+  short_description: "分析审稿意见、规划补充实验，起草、压缩或审读中英文 rebuttal 和修稿回复"
+  default_prompt: "请用 $rebuttal-guidance 根据审稿意见和论文直接起草英文 rebuttal，逐条回应，另列需要我核实的事实。"

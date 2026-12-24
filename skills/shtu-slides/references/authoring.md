@@ -1,6 +1,18 @@
 # 从原始材料生成 PowerPoint 正文
 
-以下例子在仓库根目录运行。独立安装时把 `skill` 指向该技能目录。改成真实报告时，换成自己的图、数据、选题与分节。`init` 只生成框架。用 `pages` 可以连续写同一章的多张投影片，无需替换模块内部函数。
+使用 [PPTX 母版与示例](../assets/shtu-template.pptx) 时，将示例的研究内容、图表和署名替换为本次材料。也可直接用 `pages` 为同一章生成多张正文页。
+
+## 搭建框架
+
+从仓库根目录运行。独立安装时替换脚本路径，并将下文的 `skill` 指向技能目录。`init` 生成封面和每节一张可编辑正文页，`--toc` 增加目录，按章节传入 `--topic` 可生成两级目录。正式报告用下方的 `pages` 写入内容。
+
+```bash
+python3 skills/shtu-slides/scripts/shtu_pptx.py init talk.pptx \
+  --title "单核作业调度" --short-title "作业调度" \
+  --sections "作业与指标,调度策略,结果比较" \
+  --topic "队列 · 到达时刻" --topic "先来先服务 · 时间片轮转" --topic "响应时间 · 周转时间"
+python3 skills/shtu-slides/scripts/shtu_pptx.py audit talk.pptx
+```
 
 ## 有自制图件时
 
@@ -72,3 +84,30 @@ create_shtu_pptx(
 `[@key]` 跟在所引事实或名称后面，用于正文、图旁说明、表格单元格或条件句。传给 `references` 的键可以用字母、数字、下划线、点、冒号或连字符。同一键复用原编号，未引用的条目不进书目。脚本按首次出现顺序编号，自动分页并把上标链接到条目起始页。勿将标记写进图片。若需自定义附录与复杂跳转，仍可用 `Page.links`。
 
 `audit` 检查带方括号的数字上标，报告无跳转、编号缺失、条目重复和目标页不匹配。它不校验题录真实性。渲染后检查上标是否拆行，并在交付的 PPTX 和 PDF 中测试链接。
+
+## 公式与跨端兼容
+
+行内变量优先用可编辑文本和 Cambria Math。原生上标用 `baseline="30000"`，下标用 `baseline="-25000"`。`audit` 会拦截 WPS 中有空白风险的 `<a14:m>`。复杂公式可用 [render_eq.js](../scripts/render_eq.js) 由同一份 TeX 生成 SVG 路径和配套透明 PNG，需 `mathjax-full` 与 `@resvg/resvg-js`。按实际页码和空白区定位，保留宽高比。
+
+```bash
+node skills/shtu-slides/scripts/render_eq.js --latex 'T=t_1-t_0' --out eq.png --svg eq.svg
+python3 skills/shtu-slides/scripts/shtu_pptx.py embed-png talk.pptx \
+  --slide 4 --png eq.png --svg eq.svg --name "响应时间" --y-cm 10.5 --height-cm 1.8
+```
+
+同一命令也能插入科研图。用 `--width-cm` 指定图宽，省略 `--svg` 时只嵌入 PNG。保留可重建的 TeX 及数据源，分别检查矢量图和回退图在目标软件中的效果。
+
+## 重建单核调度范例
+
+`assets/figures/schedules.json` 中每个字母代表该作业获得 CPU 的 1 ms。第 3 页把定量需求与队列示意分成两幅子图。第 4 页公式源为 `equations.json`，下方标出同一作业的三个事件。第 5 页仅用一张可编辑表格比较调度规则。第 6 页把三种策略放在同一时间轴，标出作业 B 的首次运行和完成时刻。第 7 页按 1 至 6 ms 的时间片重新模拟。第 8 页分面点图区分逐作业结果和均值。第 11 页为可复制的代码片段。
+
+下列命令从技能根目录执行。重绘图表需要 Matplotlib 3.10 和中文字体（如思源黑体），重绘公式需要 Node 依赖 `mathjax-full@3`、`@resvg/resvg-js`。
+
+```bash
+python3 scripts/plot_schedule.py
+(cd assets/figures && node ../../scripts/render_eq.js --batch equations.json)
+python3 scripts/shtu_pptx.py example sample.pptx
+python3 scripts/shtu_pptx.py audit sample.pptx
+```
+
+算例自行设定。调度术语可对照 [OSTEP 第 7 章](https://pages.cs.wisc.edu/~remzi/OSTEP/cpu-sched.pdf)、[Operating System Concepts 第 10 版](https://www.os-book.com/OS10/)、[UIC 的 CPU 调度讲义](https://www.cs.uic.edu/~jbell/CourseNotes/OperatingSystems/5_CPU_Scheduling.html)和 [Berkeley CS 162 第 10 讲](https://people.eecs.berkeley.edu/~kubitron/courses/cs162-F07/Lectures/lec10-scheduling.pdf)。制作其他汇报时按当前资料重新核对。

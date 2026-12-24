@@ -1,4 +1,0 @@
-interface:
-  display_name: "学术论文润色"
-  short_description: "润色现有论文或将中文稿改写成学术英文，保留原意并标出可能改变科学含义的修改"
-  default_prompt: "请用 $paper-polish 润色这段论文，保留数据、引用和结论强度，单列需要我判断的改动。"

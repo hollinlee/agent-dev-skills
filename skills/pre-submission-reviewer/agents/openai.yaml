@@ -1,0 +1,4 @@
+interface:
+  display_name: "模拟同行评审与投稿检查"
+  short_description: "按需评估论文贡献与关键证据，或核对图表、引用、投稿文件和刊会要求"
+  default_prompt: "请用 $pre-submission-reviewer 模拟同行评审，指出最有说服力的发现，以及什么证据最可能改变你的评价。"

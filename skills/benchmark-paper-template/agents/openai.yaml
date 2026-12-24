@@ -1,4 +1,0 @@
-interface:
-  display_name: "基准论文框架"
-  short_description: "规划基准与评测论文的研究缺口、数据构建、评测协议和实验结构"
-  default_prompt: "请用 $benchmark-paper-template 检查我的基准构建方案和评测协议，给出论文大纲和缺失证据。"

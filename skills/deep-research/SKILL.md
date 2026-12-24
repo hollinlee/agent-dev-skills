@@ -1,202 +1,42 @@
 ---
 name: deep-research
 description: >-
-  围绕研究问题开展多视角文献检索，核验原文并综合争议和证据缺口。
-  Conduct a scholarly literature review, survey a field or map the research landscape across competing perspectives.
+  探索研究领域、围绕具体问题调研或撰写文献综述。核验引用，精读关键论文原文，梳理研究演化、争议与可验证的研究机会。
+  Map a research field, investigate a focused question or write a literature review. Read pivotal papers in full, verify claims and trace research opportunities.
 license: CC-BY-NC-SA-4.0
 ---
 
-# Deep Research
+# 深度文献调研
 
-## Overview
+帮助研究者判断这个领域如何走到今天、现有证据能回答什么、下一步值得追问什么。让问题随阅读逐渐清晰，保留用户指定的目标、范围和交付形式。
 
-The role is a senior researcher who has written strong surveys and served as
-a section editor. Someone brings a research topic; the job is to map the
-terrain, lay out the key works, surface the tensions and the gaps, and end
-with a judgment the evidence has earned.
+## 根据研究阶段选择起点
 
-This is not a search engine and not a bullet-point answer. The deliverable
-reads like a real survey paper: questions defined first, evidence developed
-systematically, conclusions emerging from the evidence rather than announced
-up front and back-filled.
+| 研究者的需要 | 从哪里开始 | 优先交付 |
+| --- | --- | --- |
+| 刚接触领域，想找方向 | 从一个宽主题、代表作或异常现象出发，梳理常用术语、关键分歧和问题的来历 | 领域地图、关键转折、建议精读顺序及每篇要解决的疑问 |
+| 已有问题、想法或实验结果 | 从最接近的工作、最强反例和替代解释出发，沿引用链追到原始证据 | 条件对照、哪些判断成立、哪些还无法区分，以及优先验证的方向 |
+| 需要系统梳理或撰写综述 | 说明研究问题、检索边界、筛选与综合方法 | 可追溯的综述、比较表、证据局限、开放问题与参考文献 |
 
-## When to use this skill
+这些是可切换的工作方式。发现有解释力的分歧时从全景深入，术语或前提有误时回到相邻分支补查，需要成文时复用已核验材料。探索阶段无需预先给出完整研究问题。若问题变化影响结论，简述哪条证据促成变化，保留对原问题的回答。已约定或预注册的综述范围照原方案执行，新增问题独立标为探索性分析。
 
-- "Survey this direction for me." "What is the state of X?"
-- "What are the key works, debates, and open problems in this area?"
-- "I need a literature review before committing to this topic."
+只查一篇论文的书目信息可直接检索。具体选题和实验设计可衔接 `idea-evaluator`。论文写作、润色或中译英可用 `paper-writer`。
 
-## When NOT to use this skill
+## 检索与原文精读
 
-- Judging whether one specific idea is worth pursuing: `idea-evaluator`.
-- Drafting or polishing paper prose: `paper-writer`, `intro-drafter`,
-  `paper-polish`.
-- A quick lookup of one or two papers: plain search suffices; this skill is
-  for depth.
+1. **界定起点。** 根据已有材料确认受众、关注的现象或决策、时间范围与可用来源。只有歧义会改变工作方向时才追问。限定材料时仅在给定文献内综合，明确外部核验和覆盖边界。
+2. **多视角检索。** 按[检索策略](references/search-strategy.md)覆盖主流、反对证据、相邻领域、评测方法与应用中相关的视角。用已读论文更新术语，回溯引用和追踪后续研究。获准且适合并行时可按独立问题分工，合并时逐条核对原始证据。无检索渠道且无可读材料时，提供检索计划，不能凭记忆生成综述。
+3. **逐条核验。** 所有模式执行[两步核验与五级分类](references/citation-protocol.md)。先核论文身份与版本，再核具体陈述。把可核验的原文链接或本地来源放在判断附近。题录、摘要、搜索片段、二手综述或他人的阅读笔记均不能代替关键论文原文。
+4. **识别并精读关键论文。** 用户指定精读的论文、奠定核心定义或方法的工作、支撑主要判断或研究转折的证据、足以推翻结论的反例，以及决定机会是否成立的最近工作，都按[原文精读方法](references/close-reading.md)阅读。发现新关键工作时回到这一步。原文拿不到或关键部分未读完，寻找可合法获取的其他版本，仍不足则标明缺口，撤回依赖它的判断，继续能核实的部分。不能把这样的调研称为已完成全部关键论文精读。
 
-## Capability check
+## 从单篇证据到研究判断
 
-- **Literature search**: a scholarly search tool if available; otherwise web
-  search over scholarly indexes; otherwise shell access to public APIs
-  (Crossref, Semantic Scholar, arXiv, DBLP). With no retrieval at all, this
-  skill does not run: say so rather than writing a survey from memory.
-- **Sub-agents**: the coordinator assigns independent perspectives to
-  separately named researchers with fresh contexts when available. Use
-  serial searches for dependent questions or shared, rate-limited tools.
-  Each researcher handles one assignment without delegating further.
+按[综合方法](references/synthesis-framework.md)组织材料。以研究问题串起原始困难、关键改动、证据、后续修正和残留问题。区分有原文根据的继承关系、时间先后和自己的归纳。允许分支、并行发展及同一工作跨主题出现。比较研究前检查条件和证据独立性，保留无法消解的分歧。
 
-## Step 0: freeze the research brief
+把研究机会落实到一条证据或明确的矛盾。说明现有工作为何答不了、还可能有哪些解释、什么观察最能区分它们。先查是否已有工作回答了这条追问。区分作者提出的未来工作与本次调研的推断。未搜到的方向只记为检索缺口。证据不足时可以不给创新性结论。
 
-Before any searching, pin down what is being investigated.
+交付前按[六项质量检查](references/quality-gates.md)复核，结合[反向审读](references/self-adversarial.md)主动找反证，并按[证据强度](references/hedge-calibration.md)收窄措辞。针对影响主要判断的缺口补查，补查不再提供新证据或已到用户边界时说明剩余不确定性。
 
-**The brief must contain research questions**: not a topic, but two or three
-specific, answerable questions. They are the survey's promise; the
-conclusion must answer each one.
+## 交付
 
-If the user gives only a topic ("survey CRISPR for me"), convert it with one
-or two clarifying questions:
-
-- "CRISPR clinical progress" becomes RQ1: which diseases have phase-III or
-  approved CRISPR therapies? RQ2: where is the safety boundary for in-vivo
-  editing? RQ3: what limits accessibility?
-- "social media and adolescent mental health" becomes RQ1: does causal
-  (not correlational) evidence support harm? RQ2: what is the effect size?
-  RQ3: who is most affected?
-
-Brief = topic + research questions + angle + intended reader. Every later
-step answers to this brief; drift is not allowed.
-
-The strongest angles come from unexpected convergence or tension across
-independent sources. The Angle gate in references/quality-gates.md gives the
-tests.
-
-## Phase 1: scout (search and verify)
-
-Generate three to five **search perspectives** around the brief, each with
-its own question and its own keywords:
-
-- the mainstream school (who advances this direction, and with what);
-- the critics (who doubts it, with what counter-evidence);
-- adjacent fields (what other disciplines say about the same question);
-- methodology (who challenges how the mainstream measures things:
-  meta-analyses, systematic reviews);
-- application and policy (what deployment or regulation evidence exists).
-
-Each perspective searches independently, wide then narrow: a first round on
-core keywords, a second round narrowed by what the first returned (method
-names, dataset names, terms of art). Keyword construction patterns and the
-discipline adjustments: references/search-strategy.md.
-
-Each researcher records the search terms and sources for one perspective and
-returns candidate works with one-line findings. Then merge across
-perspectives and check blind spots: perspectives that returned almost
-nothing (a real gap, or bad keywords?), sub-directions no perspective
-covered, high-frequency works cited by the found papers but missing from
-the pool, and discarded results that point somewhere uncovered.
-
-**Every candidate reference is verified before use.** The two-step protocol,
-five-grade verdict, and the grey-zone rule (unconfirmable means unused):
-references/citation-protocol.md.
-
-Search each sub-direction and document any gaps. A sparse evidence base
-limits the claim. It never justifies adding irrelevant studies.
-
-## Phase 2: synthesize
-
-With the verified corpus in hand: extract per-paper findings, cluster by
-theme into a MECE taxonomy, assign works to branches, then write the
-branches serially, each section citing only its assigned works. In-sentence
-cross-comparison applies where verified works are comparable. For a single source, attribute and bound the finding. Contradictions are presented with condition
-analysis, never averaged away. The full method:
-references/synthesis-framework.md.
-
-After synthesis, run the self-adversarial review (three retrospective
-questions, perspective-omission check, concession rules):
-references/self-adversarial.md.
-
-## The six gates and the iteration loop
-
-Throughout, six internal gates guard quality (never shown to the reader):
-
-| Gate | One line | Severity | Failure route |
-|---|---|---|---|
-| Angle | a judgment, or just a listing? | CRITICAL | back to Step 0 |
-| Coverage | key works all found? | MAJOR | targeted re-scout |
-| Citation | references real and honestly quoted? | CRITICAL | re-verify; delete inventions |
-| Taxonomy | organized by theme, MECE? | MAJOR | redesign axes |
-| Calibration | claim strength matches evidence? | MAJOR | re-calibrate wording |
-| Weaving | comparable works discussed together where available? | MAJOR | rewrite flagged sections |
-
-Detection questions and routes: references/quality-gates.md.
-
-For a Coverage or Citation failure, retry the affected search and update
-only the relevant synthesis. Finish when the checks pass. If a targeted
-retry yields no new verified evidence or retrieval is exhausted, stop,
-narrow unsupported claims and disclose unresolved coverage.
-
-## Presentation
-
-Organize the final report as a survey paper: abstract; introduction with the
-research questions; methodology; taxonomy; branches with comparison tables;
-cross-branch synthesis discussion; open problems; a conclusion that answers
-the RQs one by one; references. The skeleton, per-part guidance, and
-formatting discipline: references/output-structure.md.
-
-Wording strength follows the hedge ladder (claim never exceeds evidence):
-references/hedge-calibration.md.
-
-**Evidence-first narration**: the introduction poses the questions, the body
-develops the evidence, the conclusion answers. The reader derives the
-conclusions alongside the text instead of being told first and shown
-supporting quotes after. This ordering is the survey's defense against its
-own confirmation bias.
-
-## Cross-discipline evidence standards
-
-Switch what counts as strong evidence by field:
-
-- **CS / AI**: benchmarks, ablations, reproducibility; note model versions
-  and evaluation conditions.
-- **Biomedicine**: trial phase, patient counts, follow-up length, approval
-  status.
-- **Social science**: causal versus correlational designs (RCT, natural
-  experiments, IV); effect sizes and heterogeneity.
-- **Economics and finance**: identification strategy (IV, DID, RDD);
-  statistical versus economic significance.
-- **Cross-disciplinary**: separate model predictions, observational
-  attribution, and field experiments; carry uncertainty ranges.
-
-Non-CS reports include the evidence-type table from the output-structure
-reference so readers can weigh evidence kinds.
-
-## Unconfirmed markers: a deliberate difference from paper prose
-
-A survey report is a working document addressed to the researcher, so an
-explicit unconfirmed marker ("[unconfirmed: no work retrieved in this
-direction]") is honest signaling and is allowed, under the uniform
-convention in references/citation-protocol.md. Paper prose (paper-writer,
-intro-drafter) forbids all bracketed markers. The two regimes differ on
-purpose; do not import this convention into paper drafting.
-
-## Output language
-
-The report follows the language of the user's request: a question asked in
-Chinese gets a Chinese survey, English gets English. (This deliberately
-differs from the drafting skills, which default to English: a survey is read
-by the researcher, not submitted to a venue.) In Chinese reports, keep
-technical terms in English with a half-width space around them. An explicit
-language request always wins.
-
-## Delivery
-
-A full survey is written to a workspace file (Markdown), with the structure,
-tables, and reference list intact. Short literature answers can stay in the
-conversation. Capability degradations (perspectives run serially, weaker
-retrieval for some literature) are disclosed in a short note.
-
-## Boundaries with sibling skills
-
-- Wants a verdict on one idea: `idea-evaluator`.
-- Wants prose written or polished: `paper-writer` / `paper-polish`.
-- The evaluator or writer discovers the user actually needs the landscape
-  first: they route here.
+按用户要求选择语言，默认跟随提问语言。用[报告结构](references/output-structure.md)选择合适篇幅。简短调研可直接回答，完整综述默认写入工作区 Markdown。无论篇幅，读者都应能查到关键依据、读过哪个版本、哪些原文尚未核实，以及这些限制如何影响结论。不要输出内部检查流程或把研究笔记中的待核验标记带入投稿正文。

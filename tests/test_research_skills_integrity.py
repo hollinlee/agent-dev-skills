@@ -14,15 +14,12 @@ SKILLS_DIR = REPO_ROOT / "skills"
 EXPECTED_RESEARCH_SKILLS = [
     "idea-evaluator",
     "deep-research",
-    "tech-paper-template",
-    "benchmark-paper-template",
-    "intro-drafter",
     "paper-writer",
-    "paper-polish",
     "pre-submission-reviewer",
     "figure-designer",
     "drawio-reconstruction",
     "rebuttal-guidance",
+    "shtu-slides",
 ]
 
 
@@ -46,7 +43,11 @@ def parse_frontmatter(text: str) -> dict[str, str]:
 class ResearchSkillsIntegrityTest(unittest.TestCase):
     def test_all_skills_have_valid_frontmatter(self) -> None:
         skill_dirs = sorted(p for p in SKILLS_DIR.iterdir() if p.is_dir())
-        self.assertGreaterEqual(len(skill_dirs), 18)
+        expected = set(EXPECTED_RESEARCH_SKILLS) | {
+            "design-foundations", "dev-delegate", "dev-docs", "dev-govern",
+            "dev-plan", "dev-review", "dev-ui",
+        }
+        self.assertFalse(expected - {p.name for p in skill_dirs})
         for skill_dir in skill_dirs:
             skill_md = skill_dir / "SKILL.md"
             self.assertTrue(skill_md.is_file(), f"Missing SKILL.md in {skill_dir.name}")

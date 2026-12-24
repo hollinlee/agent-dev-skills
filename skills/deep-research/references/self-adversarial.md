@@ -8,12 +8,10 @@ the moment someone else reads.
 
 ### 1. Starting over, would the brief change?
 
-Return to the frozen research brief. Would what you now know change the
-angle?
-
-- No: CLEAR.
-- Somewhat, core intact: add one line to the limitations.
-- Substantially: frame-lock detected; seriously consider redoing the brief.
+Compare the initial question with what the research now suggests.
+If a finding changes the framing, explain the change and answer the
+original question as far as possible. Keep exploratory findings separate
+from a fixed review protocol.
 
 ### 2. Any unexamined premises?
 
@@ -52,8 +50,8 @@ Omissions found: supplement in the open-problems or limitations sections.
 
 When this review finds a problem with a conclusion:
 
-- Counter-evidence overturns it: rewrite the claim; downgrade to a
-  conditional.
+- Counter-evidence overturns it: withdraw the claim and revisit
+  any recommendations that depended on it.
 - Counter-evidence weakens it: keep the claim, add the qualification.
 - A different-but-compatible perspective: present both in the contested
   section.

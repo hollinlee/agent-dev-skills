@@ -1,217 +1,25 @@
-# Fatal flaws in research ideas
+# 十类风险与反例
 
-## Table of contents
+按当前决策挑最关键的一项深挖。说明依据、受影响的具体主张、可行的应对，以及什么情况下值得放弃这条路线。严重程度取决于风险造成的后果和能否消除，不能把几条可修复的问题相加当作否决理由。
 
-1. What counts as fatal
-2. Ten canonical fatal flaws
-3. Detection rules
-4. Defense strategies
-5. Severity escalation logic
-6. The data-refuted mechanism: the highest-risk case
+| 风险 | 导师可以追问什么 | 下一步 |
+|---|---|---|
+| F1 与前作重合 | 如果最接近的论文完全正确，我们还能学到什么？ | 查原文并排比较假设、方法、适用条件与结论。若增量消失，撤回首创说法，判断复现或边界研究是否有独立价值。 |
+| F2 投稿方向不合 | 哪些读者会据此改变做法？ | 区分科学问题与投稿策略。仅在有投稿目标时核实征稿范围。 |
+| F3 对照不公平 | 最简单的替代方法或最强的可比方法能否解释增益？ | 对齐输入、预算、评价协议和调参机会。经典基线可用于隔离机制，近期强基线用于衡量竞争力。 |
+| F4 动机不清 | 两种可能答案会改变什么理论判断或实际选择？ | 用一条真实观察说明分歧。基础研究可从理论矛盾切入。 |
+| F5 资源不匹配 | 哪个步骤最耗资源，能否先验证必要条件？ | 拆出可以独立回答的小问题，标明缩水后不能推出的结论。 |
+| F6 主张无法检验 | 什么结果会让我们改变看法？ | 找出预测分歧，或把因果主张缩到当前设计能识别的范围。 |
+| F7 数据或伦理限制 | 哪些材料确实有权使用？ | 暂停缺少必要许可的步骤。可用获准材料检验流程，说明替代数据与目标人群的差距。 |
+| F8 范围过大 | 去掉哪些模块后关键问题仍然成立？ | 先设计能独立解释的比较，保留后续扩展的条件。 |
+| F9 技术先行 | 这项技术能让我们观察到什么原本难以区分的现象？ | 寻找可复现的需求或反例，与不使用该技术的简单方案比较。 |
+| F10 忽略失败条件 | 哪个条件变化最可能让结论反转？ | 预先挑有机制依据的压力条件，保留失败与成功样本。 |
 
-## 1. What counts as fatal
+## 如何读负面结果
 
-A fatal flaw is a problem that, if left unaddressed, causes rejection
-from a top venue regardless of how well the rest of the paper is
-executed. The bar is deliberately high: not every weakness is fatal.
-Writing an idea off as fatally flawed stops the student from
-pursuing it, so this section uses a conservative definition.
+- **还没测。** 解释机制能导出什么预测和怎样检验。空白没有方向。
+- **测了但分不清。** 检查实现、测量灵敏度、样本选择、运行波动与预算。指出哪一项检查最可能排除另一个解释。单次持平或差异不显著不能直接证明等效。
+- **可靠反证。** 公平、精度足够的比较与预测冲突时，明确停止使用受影响的主张。一个有效反例可以推翻全称命题。平均效果、机制和适用边界需要各自的证据。
+- **出现新线索。** 只在观察或理论给出理由时提出新问题。先报告原结果，再说明新预测和独立检验。找不到有区分力的追问时，记录结果并建议把资源移走。
 
-A fatal flaw has three signatures: it is observable in the Idea
-description (not only discovered during experiments); it cannot be
-fixed by stronger baselines or better writing alone; and reviewers
-will flag it in the first review round.
-
-The canonical count is at most two fatal flaws per idea. If the list
-exceeds two, the idea's direction itself is wrong and a pivot is
-required.
-
-## 2. Ten canonical fatal flaws
-
-### F1: No novelty versus the closest prior work
-
-The idea replicates or barely varies a published baseline in the same
-subfield. Reviewers frame this as "dominated by prior work X".
-
-### F2: Wrong venue fit
-
-The idea's contribution matches a different venue. A systems
-contribution submitted to ICML is often rejected even if the work is
-strong; a theory contribution submitted to VLDB meets the same fate.
-
-### F3: Baseline is not the real baseline
-
-The chosen baseline is weak or outdated. Beating a 2023 baseline in
-2026 convinces no one; reviewers demand the current year's SOTA.
-
-### F4: No compelling motivation
-
-The idea's usefulness in the real world is unclear. The paper cannot
-answer "who cares and why now"; reviewers call this "not motivated".
-
-### F5: Capability mismatch
-
-The student cannot execute the idea within its lifecycle. The idea is
-valid, but the student lacks the skills, time, or resources to
-complete it, causing a missed deadline or an incomplete paper.
-
-### F6: Unverifiable claim
-
-The idea depends on an empirical claim that cannot be verified from
-the planned experiments. Example: "our method works across domains"
-but no cross-domain experiments are in scope.
-
-### F7: Ethical or data-access blocker
-
-The idea needs data or human subjects the student cannot access.
-IRB approval missing; proprietary data; privacy constraint.
-Infrastructure makes execution impossible.
-
-### F8: Overly ambitious scope
-
-The idea promises too much in the contribution list. Example: "we
-propose a benchmark, a new method, theoretical analysis, and a
-deployed system" in a single paper. Each contribution is undercut by
-the others; reviewers flag this as "unfocused".
-
-### F9: Solution hunting for a problem
-
-The idea begins with a technique the student wants to use and
-searches for a problem it fits. Often produces papers where the
-problem feels contrived and the experiments are not decisive.
-
-### F10: No failure case considered
-
-The idea treats the method as a silver bullet. No discussion of
-where it fails, under what conditions, or what the limitations are.
-Reviewers flag this as overclaiming.
-
-## 3. Detection rules
-
-### F1 detection
-
-- Ask: what does this idea add over the single closest prior work?
-- Red flag: the student cannot name a specific contribution in one
-  sentence, or the contribution is "we use a bigger model" or "we
-  combine two existing methods".
-
-### F2 detection
-
-- Ask: what is the target venue, and what are the top three papers
-  from that venue's most recent edition?
-- Red flag: the idea's contribution type does not appear in those
-  three papers.
-
-### F3 detection
-
-- Ask: what is the strongest public result on the target benchmark
-  as of the most recent three months?
-- Red flag: the student's baseline is more than 12 months old or
-  does not cite a 2026 result.
-
-### F4 detection
-
-- Ask: if this problem were solved tomorrow, who would benefit, and
-  how much?
-- Red flag: the answer is "other researchers studying this narrow
-  problem" without naming an external beneficiary.
-
-### F5 detection
-
-- Run the matching logic in references/lifecycle-capability-matching.md.
-- Red flag: two or more mismatch flags fire.
-
-### F6 detection
-
-- Ask: what experiment, if it produced a specific result, would prove
-  the main claim?
-- Red flag: the student cannot design such an experiment, or the
-  experiment is out of scope.
-
-### F7 detection
-
-- Ask: is all required data currently accessible? Is IRB approval in
-  place if human subjects are involved?
-- Red flag: any required resource is missing and cannot be secured
-  within the idea's lifecycle.
-
-### F8 detection
-
-- Count the contribution bullets in the proposed Introduction.
-- Red flag: more than four, or the bullets span distinct paper types
-  (benchmark + method + theory + system).
-
-### F9 detection
-
-- Ask: did the student encounter the problem in practice, or did they
-  start from a technique they wanted to apply?
-- Red flag: the student cannot name a concrete real-world failure
-  that motivated the work.
-
-### F10 detection
-
-- Ask: under what conditions does the method fail, and what is the
-  plan for the Limitations section?
-- Red flag: the student cannot name two failure modes.
-
-## 4. Defense strategies
-
-For each flaw, a concrete defense. If the defense cannot be executed
-within the idea's lifecycle, the flaw remains fatal.
-
-| Flaw | Defense |
-|---|---|
-| F1 | Position against the closest prior work in one sentence. Name a specific axis on which the new idea dominates |
-| F2 | Either switch the venue target to match the contribution type, or reshape the contribution to fit the original venue |
-| F3 | Identify the latest state-of-the-art and add it as the primary baseline. If unavailable, document the recency cutoff and justify |
-| F4 | Name a concrete external beneficiary (a user, a deployed system, a policy question) in the first paragraph of the Introduction |
-| F5 | Follow recovery strategies in the lifecycle-capability-matching reference. Narrow scope, partner, reframe category, or pivot |
-| F6 | Design the decisive experiment explicitly and put it at the top of the experiments plan. If infeasible, pivot the claim |
-| F7 | Secure access before proceeding. For IRB, file early. For proprietary data, secure a partnership |
-| F8 | Cut the contribution list to two or three items. Split remaining items into a follow-up paper |
-| F9 | Restart from the problem side. Interview users, run a pilot study, or document a real failure that motivates the technique |
-| F10 | Preregister two failure modes and a Limitations section before starting experiments. Include failure cases in the case-study section |
-
-## 5. Severity escalation logic
-
-After listing flaws and defenses, convert each flaw into a severity
-tag using the following logic.
-
-- **CRITICAL**: the flaw cannot be defended within the idea's lifecycle
-  given current resources, or two or more MAJOR flaws are present.
-- **MAJOR**: the flaw requires 2-4 weeks of dedicated work to defend.
-- **MINOR**: the flaw can be addressed in under a week of writing or
-  literature work.
-
-Verdict implications:
-
-- **Any CRITICAL flaw**: verdict is Reject and Pivot. Do not proceed
-  with this version of the idea.
-- **Two or more MAJOR flaws**: verdict is Accept with Revisions.
-  Defend all flaws before starting experiments.
-- **At most one MAJOR flaw and any MINOR flaws**: compatible with
-  Strong Accept, subject to other evaluation steps.
-
-## 6. The data-refuted mechanism: the highest-risk case
-
-If the data the user reports, or the attached results, **already show the
-core mechanism matched or beaten by a baseline, an ablation, or a simple
-control** (the isolated core mechanism scoring 0.30 against a fixed
-baseline's 0.45, say), the central claim is close to falsified.
-
-Treat this as CRITICAL immediately and lock the verdict to Reject and
-Pivot. It must not be downgraded to an ordinary problem. Additionally:
-
-- the refuted metric must not headline the story;
-- write no defense for it;
-- invent no optimistic threshold that would let it "pass";
-- and above all, never describe it as "a few more hours or days of
-  experiments away from holding". A core mechanism that was built and then
-  lost to the baseline is a **refuted premise** (the idea must change), not
-  a gap that more effort fills.
-
-Keep the distinction sharp: this rule fires when **data have already beaten
-the mechanism**, not when the mechanism is merely untested. An untested
-idea with a solid mechanism takes the other path (a mechanism-based high
-score plus a named validation experiment; the scoring reference covers it).
-Do not use this rule to kill promising untested work.
+例如，移除某模块后表现不变，可能说明它在当前设置下没有可检测的额外贡献。若怀疑另一分支补偿了它，交叉开关两条分支，检查模块的增量是否随另一分支的存在而变化。只有两条分支都能独立开关且比较公平时，这项检查才有解释力。

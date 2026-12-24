@@ -1,301 +1,42 @@
 ---
 name: paper-writer
 description: >-
-  把研究材料与已核实的结果写成论文段落、章节或初稿，逐项核查事实和引用。
-  Draft academic paper prose, sections or a manuscript from research notes and evidence with citation verification.
+  提炼论文主线，规划大纲，起草论文或单个章节，核验主张与引用。润色已有文稿或中译英，保留原意与结论强度。
+  Outline, write or polish research papers, including benchmark studies. Translate Chinese drafts into academic English while preserving meaning and author voice.
 license: CC-BY-NC-SA-4.0
 ---
 
-# Paper Writer
+# 论文写作与润色
 
-## Overview
+构思论文时，先想读者读完后能多知道什么，凭什么相信。用两三句话试讲核心贡献和成立条件。讲不清时，回到研究问题和最有说服力的证据。以下建议按材料和投稿要求取舍。
 
-This skill turns a researcher's ideas and materials into submittable paper
-prose. One paragraph works; a full manuscript works.
+## 润色已有文稿
 
-It is not an outline generator and not a writing tutor. It writes the text,
-under one non-negotiable condition: every written word must be traceable to
-evidence. The author owns the substance (ideas, designs, results,
-conclusions); this skill owns the linguistic realization of that substance,
-and nothing more.
+只要求润色时，保留原有论证和作者风格。清楚准确的句子可以原样保留。中译英按英文表达习惯重组句子，保留原文的重点与语气。核对数字、引用、适用条件、因果关系和结论强度。例如，“未发现差异”不能改成“效果相同”。直接交付润色稿，另列可能改变科学含义的改法，交由作者判断。
 
-## Hard rules
+## 把最重要的事讲清楚
 
-These hold for every task this skill performs:
+- **动机从真实困难开始。** 现有做法在哪个条件下失效？哪些目标难以兼顾？哪条观察出乎预料？挑能解释这项研究为何值得做的切入点。声称某个看法广为接受时，给出可靠来源。材料只支持一个疑问，就把疑问讲清楚。
+- **引言让读者看懂关键想法。** 先给理解它所需的背景，讲明工作改变了什么。术语能少则少，工具版本、超参数和实现细节留到用得上时再介绍。若有真实例子能讲清问题，让引言与主图用同一个例子。
+- **贡献按新认识取舍。** 如果删掉一条，读者会失去哪项独立发现？同一洞察的实现和验证往往可以合起来讲。一项扎实的贡献就够了，可以直接写进段落。挑战与方法按实际关系解释，多个环节可以共同解决一个问题。
+- **把篇幅留给贡献本身。** 讲清关键选择及其理由，让同行能复核或复现。按读者理解所需的顺序安排章节。若相关工作会打断动机到方法的衔接，可把集中讨论放到后面，必要的前人工作仍在首次用到时说明。
 
-1. Every factual claim has one of three origins: the user's materials, this
-   session's verified retrieval, or field common knowledge that carries no
-   numbers, names, or comparisons. Model memory is never a source.
-2. Delivered prose contains zero bracketed placeholder tags of any kind. A
-   claim without a source is resolved by searching, rewriting, or deleting,
-   never by tagging.
-3. Concrete details the user did not provide are not written: no invented
-   scenarios, mechanisms, magnitudes, procedures, or identifiers.
-4. Claim strength never exceeds evidence strength.
-5. Real results and planned or expected results are phrased differently and
-   never mixed.
-6. Internal planning never leaks into the output.
+## 让证据决定能说多远
 
-The full discipline, including the evidence hierarchy and the Evidence Map:
-see references/evidence-discipline.md.
+优先展示最能检验核心判断的对照、推导或原始材料。先说实际观察，再解释可能原因。保留会改变读者判断的失败案例、反例和限制。若额外算力、数据或后处理也变了，整体结果不能单独归功于其中一个模块。
 
-## When to use this skill
+写到评测时，说明旧指标漏掉什么、新测量为什么能识别它。交代影响结论的采样、标注、数据泄漏风险、比较条件与不确定性。用具体结果说明能力边界。评测本身可以构成贡献，无需另加算法。
 
-- "Write this idea into an English introduction paragraph."
-- "Draft the Discussion in the style of a specific venue."
-- "Write a full first draft of the paper."
-- "Turn these notes into a Methods section."
-- "Produce an abstract."
+关键主张要能追到实际读过的材料。核引用时先确认文献身份和版本，再看原文是否支持这句话。关键数字、方法和比较回查对应图表、段落或推导。优先引用直接相关的原作，合并同一工作的重复版本，核对正文与文后条目。需要时按授权做独立复核，说明影响结论的核验限制。
 
-## When NOT to use this skill
+没有证据就缩小或撤回主张。实验计划不能写成结果，初步观察注明范围。不能编造数据、例子、机制或引用。无法核实的内容留在给作者的说明里，别把待办标记写进论文。
 
-- The user wants an Introduction specifically: `intro-drafter` owns that
-  section (this skill routes there automatically).
-- The paper is a benchmark paper still being planned: `benchmark-paper-template`
-  first, then return here for the prose.
-- Existing prose needs language polishing: `paper-polish`.
-- The logic skeleton is not settled: `tech-paper-template` first.
-- The idea itself is unvetted: `idea-evaluator`.
+## 从读者视角回看
 
-## Capability check (run once per session)
+- 每段集中讲清一个要点。删去不改变意思的铺垫和自我评价，保留决定结论的限定词。术语、符号、数字精度和单位前后一致。
+- 遮住正文，试着只凭关键图表和图注复述发现。再对照摘要、结果和附录，检查比较对象、条件与例外是否一致。缺失的材料不要声称已经检查。
+- 结尾回答开头的问题，再说读者据此能改变什么判断，或仍有哪些问题悬而未决。摘要应能独立读懂，最后核对它有没有夸大正文的发现。
 
-This skill uses two environment capabilities and degrades honestly when they
-are missing:
+## 按请求交付
 
-- **Literature search**: a scholarly search tool if the harness provides
-  one; otherwise web search against scholarly indexes; otherwise shell access
-  to public APIs (Crossref, Semantic Scholar, arXiv, DBLP). If none exist,
-  operate closed-book: cite only user-supplied references, keep citation
-  claims at citation level, and disclose in the delivery note that no
-  independent retrieval was possible.
-- **Fresh-context sub-agents**: used for independent citation verification
-  by a verifier separate from the drafter, when authorized. Without an independent verifier, fall to the same-context grounding rung.
-  The ladder and its disclosure rules: see references/verification-ladder.md.
-
-The evidence rules above never degrade; only the verification mechanism does,
-and any degradation is disclosed.
-
-## Workflow
-
-Six phases. A full paper walks all of them explicitly; a single section runs
-the same phases in lighter form, but never skips Evidence or Review.
-
-### Phase 1: Scope
-
-Settle three things quickly, without interrogating the user:
-
-- **Granularity**: full paper (produce working files: Evidence Map, chapter
-  blueprint, then the draft) versus single section or paragraph (inventory
-  mentally, deliver prose directly).
-- **Paradigm**, judged by research method, not by discipline name:
-  experiments, benchmarks, models, algorithms mean STEM; textual analysis,
-  archives, conceptual argument mean humanities; surveys, interviews,
-  regression, fieldwork mean empirical social science; instrumental
-  variables, difference-in-differences, panel data mean economics; statutes,
-  cases, doctrine mean law; a synthesis of existing studies means review.
-  Unclear: ask one question about the core method and target venue.
-- **Mode**: Draft (default; structural placeholders allowed in tables only)
-  versus Final (the user said submission-ready; nothing pending is
-  tolerated).
-
-### Phase 2: Evidence
-
-Before any words, lay out what the evidence base contains.
-
-1. Inventory the user's materials. When they live in workspace files, read
-   the files and record paths; do not ask the user to paste what you can
-   read.
-2. Build the literature pool using the search guidance below. In closed-book
-   mode, restrict it to the author's supplied materials.
-3. Identify evidence gaps: which planned claims currently have no L1-L3
-   source?
-
-Full papers get a written Evidence Map; sections get the same check
-mentally. Template, levels, and gate: references/evidence-discipline.md.
-
-**Gate**: a claim with no L0-L3 source is not written as fact. Search first;
-if two or three keyword variants find nothing, rewrite the sentence to drop
-the claim, or delete it.
-
-### Phase 3: Blueprint
-
-Before outlining a paper, try to tell a reader in two or three sentences
-what is hard to reconcile, what the work changes, and where the evidence
-holds. Use a documented constraint, trade-off or surprising observation.
-If the tension is speculative, pose the question. Claims about a field's
-consensus need sources that establish that consensus.
-
-For empirical work, pair each main claim with the comparison that could
-refute it. Locate the key baseline, setting, result and strongest exception
-in the Evidence Map. Give those tests space before secondary analyses.
-Try reading just the main figures, tables and captions. If that reading
-suggests a broader claim than the abstract, fix the discrepancy.
-
-Route by paradigm and section:
-
-| Case | Route |
-|---|---|
-| STEM Introduction | hand off to `intro-drafter` (six-paragraph internal scaffold) |
-| STEM other sections | references/section-guidance.md content contracts |
-| Non-STEM, any section | plan each paragraph on a CER skeleton: Claim (what should the reader believe), Evidence (what supports it, at which level), Reasoning (why that evidence supports it), Role (motivate, situate, propose, execute, present, interpret, qualify, or connect) |
-| Benchmark papers | plan in `benchmark-paper-template`, then return here |
-
-For a full paper, produce a chapter blueprint as a working file: section,
-role, main judgment, evidence IDs, open gaps. For STEM work, check the logic
-chain end to end. Trace the problem to the design choices or study
-questions, then trace the proposed contribution to a specific test,
-derivation or artifact. Reserve the most detail for the actual contribution.
-
-All of this is internal. None of it appears in the deliverable.
-
-### Phase 4: Draft
-
-Write flowing prose from the blueprint, with provenance thinking: before each
-paragraph, settle internally what it will claim and which source backs each
-claim; a claim with no source is excluded during planning. Write clean text
-with no embedded markers of any kind.
-
-Hard writing rules:
-
-1. **Never generate content from model memory.** Three legitimate origins
-   only (user, retrieval, L0). Uncertain facts get verified through
-   retrieval; verification failure means rewrite or delete, never tag.
-2. **Evidence level caps claim strength.** L1 supports only what the
-   inspected material establishes. L2 supports
-   directional summaries; L3 supports citation-level statements only; L4
-   supports nothing.
-3. **No invented specifics.** The five red-flag families (scenarios,
-   mechanisms, magnitudes, procedures, identifiers) are the ban list;
-   omission beats plausible invention every time.
-4. **Separate real from planned results.** Confirmed results: "we observe",
-   "results show". For planned work, state what will be tested. Attribute reported observations to their source and label preliminary observations only when supplied.
-5. **Never oversell for the author.** If a result is missing, state the
-   question or planned test. Hedging cannot supply a missing observation.
-6. **Each section does its own job, once.** Introduction makes the reader
-   care, shows the gap, states the goal. Methods let another researcher
-   reproduce. Results report observations without why. Discussion explains
-   why, connects to prior work, admits limits. Conclusion answers the
-   Introduction and adds a bounded implication. Write the abstract last.
-   Revisit the central finding where it serves a different purpose, keeping
-   the comparison and its conditions intact.
-7. **No internal scaffolding in the output.** CER skeletons, paradigm calls,
-   chain checks all stay silent.
-
-See: references/section-conventions.md for per-section conventions,
-references/academic-phrasebank.md for the verb ladder and phrase
-alternatives, and references/ai-tone-guardrails.md for the
-inflated-claim wordlist used in the AI-trace scan.
-
-### Phase 4.5: Red flags (stop signals while writing)
-
-| The thought | The correct move |
-|---|---|
-| "I remember this scale has 10 items" | Stop. Uncertain. Omit the item count |
-| "I recall this paper used a meta-analysis" | Stop. No full text seen. Citation level only: "X et al. (Year) studied Y" |
-| "I remember this case's citation number" | Stop. One digit off is wrong. Omit the identifier |
-| "This material's conductivity is roughly..." | Stop. No cross-material comparisons unless the user gave the numbers |
-| "This country's policy works like..." | Stop. Institutional detail only as the user described it |
-| "Background should mention the field's development" | Stop. Background claims beyond L0 need L1-L3 sources. Search; nothing found means do not write it |
-| "Readers expect consent details here" | Stop. Not provided means omitted |
-| "A complete-looking table is more professional" | Stop. `--` in a cell is 100 times safer than an invented value |
-| "This Discussion should be fuller" | Stop. Enrich with evidence, not invented mechanisms. Short and accurate beats long and hollow |
-| "This method could apply to solar farms / autonomous driving..." | Stop. The user named no such scenario |
-| "It works because of spectral decomposition / gradient coupling..." | Stop. The user described no such mechanism |
-| "Targets differ tenfold / fewer than ten pixels / hundreds of classes" | Stop. The user gave no such magnitudes |
-| "A concrete failure case would illustrate this" | Stop. No invented domain vignettes. Use the user's own description |
-
-### Phase 5: Review
-
-Three parts, in order:
-
-1. **Source recall check plus inline checklist.** Walk
-   references/verification-checklist.md: facts, evidence matching,
-   cross-section discipline, AI-trace scan, formulas and tables, delivery
-   format.
-2. **Citation verification.** For a manuscript with citations, run this
-   check for full papers, multi-section drafts, Final mode or three or more
-   citations. A delegated writer hands the prose and reference list back to
-   the coordinator. Give a fresh verifier only those two items and ask for
-   sources supporting each citation. When independent retrieval is unavailable,
-   use the applicable fallback in references/verification-ladder.md and
-   disclose what remains unchecked. Keep unresolved claims out of the draft.
-3. **Know what review cannot do.** Same-context review reliably catches
-   mechanical issues (numbering, format, cross-section duplication). It
-   cannot reliably catch its own semantic fabrication; a model that invented
-   a scenario will confirm that scenario on re-reading. The real defense is
-   the write-time evidence gate in Phases 2-4; the review phase is the
-   backstop, and the citation layer gets the independent pass precisely
-   because it is the one layer that can be mechanically outsourced.
-
-### Phase 6: Deliver
-
-Deliverable and prohibitions: references/prose-delivery.md.
-
-- Single section or paragraph: prose in the conversation, References list
-  when citations are present, at most three lines of notes.
-- Full paper: the manuscript written to a workspace file (Markdown or
-  LaTeX), References included; Evidence Map and blueprint remain separate
-  working files, available on request, never embedded in the manuscript.
-- Any capability degradation (no retrieval, no sub-agents) is stated in the
-  note.
-
-## Proactive literature searching
-
-Do not wait for the user to hand over every reference. Sparse citation reads
-as an opinion piece and reviewers reject it.
-
-Prioritize the original source for a method, the nearest competing work
-and evidence for disputed assumptions. Check for papers sharing a method
-name and duplicate preprint/proceedings entries. Cite the version that
-actually supports the sentence, preferring the published version when equivalent.
-
-**Search before drafting.** When retrieval is available, reuse verified
-sources across sections. Search uncovered claims by core terminology, method
-names, domain, venue or author. Stop when the claims are supported or the
-search no longer adds evidence. Narrow or omit unsupported claims.
-
-Retrieval returns metadata (L3), which supports citation-level statements
-only: "Recent work by Author et al. addressed X using Y" is fine; "their
-method relies on a three-stage pipeline" or a specific number is not, unless
-the user supplied the abstract or full text. Need full-text-level content
-with only L3 in hand: write the citation-level version and tell the user in
-the note which source would unlock the stronger sentence.
-
-If a drafted section comes out visibly under-cited, go back and search
-another round, then weave real findings in. Never bridge the gap with a
-placeholder.
-
-## Citations and references
-
-Default style is numeric citation-sequence with a References section that
-matches the text bidirectionally. Entry formats, author rules, missing-field
-handling, and the alternate styles (APA, Chicago, Harvard, Vancouver):
-references/citation-style.md.
-
-## Output language
-
-Follow an explicit language request first. If the target is a Chinese
-journal or a Chinese thesis, write Chinese academic prose; otherwise default
-to English. Never infer the output language from the language the user typed
-in: describing ideas in Chinese and submitting in English is the normal
-case.
-
-## Boundaries with sibling skills
-
-- `intro-drafter`: Introduction prose (this skill routes STEM Introductions
-  there).
-- `paper-polish`: polishing existing prose, including Chinese-to-English.
-- `tech-paper-template`: the pre-writing logic skeleton.
-- `benchmark-paper-template`: planning benchmark papers.
-- `pre-submission-reviewer`: reviewer-style audit of the finished draft.
-- `idea-evaluator`: whether the idea is worth pursuing at all.
-
-If drafting reveals that the problem is not "how to write it" but "does the
-core claim hold", say so plainly in the delivery note and point to
-`pre-submission-reviewer` or `idea-evaluator`. Never write a defense for a
-claim the user's own data undermines.
-
-Reader and structure guidance adapted from Zhuang Liu (Princeton),
-[Writing Guide](https://github.com/zlab-princeton-internal/writing-guide)
-and [Figure & Table Guide](https://github.com/zlab-princeton-internal/figure-guide)
-([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+讨论时指出最值得讲的发现和最影响它的证据缺口。要大纲时写清各部分承担的论证和关键依据。要正文时直接交付所需段落或稿件，遵循用户语言、现有文稿和目标刊会格式。只征求意见时保留原稿，让作者决定取舍。

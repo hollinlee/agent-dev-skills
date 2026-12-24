@@ -90,30 +90,42 @@ Lauren Tan（@poteto）在 [All Code Is Slop (Except Mine)](https://ai.engineer/
 
 ## 学术科研、论文写作与汇报技能
 
-> 以下 11 项科研写作与图表技能吸收并本土化自 [HKUSTDial/Supervisor-Skills](https://github.com/HKUSTDial/Supervisor-Skills)（科研主线技能及 `rebuttal-guidance` 遵循 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，`drawio-reconstruction` 遵循 MIT License），与 `shtu-slides` 共同覆盖「选题评估 → 文献调研 → 骨架规划 → 正文写作/润色 → 作图/重建 → 投稿前审稿 → Rebuttal → 学术汇报」全流程。
+论文写作、润色与中译英统一用 [`paper-writer`](skills/paper-writer/SKILL.md)。起草时按问题和证据安排篇幅。润色时保留原有论证和作者风格，涉及科学含义的改动单独列出。
 
-| 技能目录 | 阶段 | 触发时机与职责 |
-| :--- | :--- | :--- |
-| **`idea-evaluator`** | 选题评估 | 5 维打分框架（更高/更快/更强/更省/更广）、致命缺陷早筛（含真实文献检索查重与数据证伪熔断）、生命周期与能力匹配、范式转移探针与审稿人式裁决 |
-| **`deep-research`** | 文献调研 | 综述级深度文献调查：冻结研究问题（RQs）→ 多对抗视角并行检索 → 两步引用核验 → MECE 分类综合与句内交叉对比 → 证据先行报告 |
-| **`tech-paper-template`** | 论文骨架 | 技术类 / 新问题类 Full Paper 逻辑骨架（7 格思考模板 + 4 项 CRITICAL 自洽检查 + 方法论大纲） |
-| **`benchmark-paper-template`** | 论文骨架 | Benchmark / Evaluation 类论文五支柱审计、六段式 Benchmark Intro 逻辑链、§2–§7 章节骨架与投稿前自查清单 |
-| **`intro-drafter`** | 正文写作 | 用六个问题组织引言，交代真实困难、关键想法与有证据的贡献。按论证需要分段和引用，支持单独输出大纲 |
-| **`paper-writer`** | 正文写作 | 证据门控的论文正文写作（单段到整篇，覆盖 STEM 与非 STEM CER 范式）：强溯源 Evidence Map、防编造红线与独立上下文引用核验（可配合 `dev-delegate --role review`） |
-| **`paper-polish`** | 润色改写 | 忠于原意的学术语言润色：语法修复、证据强度措辞校准、去 AI 味、中文稿改写为投稿级英文，逐条标出可能触及科学含义的改动供确认 |
-| **`figure-designer`** | 科研图表 | 设计与审查动机图、方法示意图、实验图和结果表，核对数据、图注、缩放后的可读性和版面 |
-| **`drawio-reconstruction`** | 图表重建 | 将论文图、架构图、流程图、幻灯片或 UI 截图高保真重建为可编辑 `.drawio` 文件（含 `check_drawio.py` / `export_drawio.py` / `crop_assist.py` 与批量校验脚本） |
-| **`pre-submission-reviewer`** | 投稿审稿 | 顶会审稿人视角 5 维全面体检（宏观逻辑、写作细节、英文语法、LaTeX 格式、图表质量 + AI 禁用词/破折号全扫，可配合 `dev-delegate --role review` 独立执行） |
-| **`rebuttal-guidance`** | 审稿申诉 | 基于条件说服模型 `P(Z\|X,Y)` 的逐条 Rebuttal 策略指导：审稿人心态聚类匹配、分 concern 策略优先级、证据指针与防防御性措辞检查 |
-| **`shtu-slides`** | 学术汇报 | **上海科技大学学术幻灯片（PPTX 幻灯片母版 + LaTeX Beamer）**：内置 10 套 PowerPoint / Keynote / WPS 母版版式与现代化 `shanghaitech.sty`，支持 `init` / `audit` / `build` 与跨端公式渲染 |
+论文写作、润色、图表设计与投稿审读改编自普林斯顿大学 Zhuang Liu 的 [Writing Guide](https://github.com/zlab-princeton-internal/writing-guide) 和 [Figure & Table Guide](https://github.com/zlab-princeton-internal/figure-guide)，两份原作均采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。选题、文献核验、评测方法、润色、图表核验与审稿检查等内容也吸收并改写自 [HKUSTDial/Supervisor-Skills](https://github.com/HKUSTDial/Supervisor-Skills)。保留相关衍生技能及 `rebuttal-guidance` 的 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) 声明，`drawio-reconstruction` 沿用 MIT 许可。
+
+| 技能 | 适用场景 |
+| --- | --- |
+| [`idea-evaluator`](skills/idea-evaluator/SKILL.md) | 从研究想法和异常结果中发现问题，比较方向，设计能区分不同解释的验证 |
+| [`deep-research`](skills/deep-research/SKILL.md) | 探索领域、聚焦问题或撰写综述，精读关键论文，核验文献身份与具体结论 |
+| [`paper-writer`](skills/paper-writer/SKILL.md) | 提炼研究主线、规划大纲、起草论文、润色或中译英，核对证据和引用 |
+| [`figure-designer`](skills/figure-designer/SKILL.md) | 设计或评审科研图表，检查数据表达、图注和最终版面 |
+| [`drawio-reconstruction`](skills/drawio-reconstruction/SKILL.md) | 把现有图表或截图重建为可编辑的 Draw.io 文件 |
+| [`pre-submission-reviewer`](skills/pre-submission-reviewer/SKILL.md) | 模拟同行评审，判断贡献与证据，或检查投稿文件和刊会要求。可按需结合 |
+| [`rebuttal-guidance`](skills/rebuttal-guidance/SKILL.md) | 分析审稿意见，规划补充实验，起草、压缩或审读中英文 rebuttal 和修稿回复 |
+| [`shtu-slides`](skills/shtu-slides/SKILL.md) | 按上科大风格制作和检查学术汇报，支持 [PPTX](skills/shtu-slides/references/authoring.md) 与 [LaTeX Beamer](skills/shtu-slides/references/beamer.md) |
+
+上科大汇报沿用 [SHTU-Beamer](https://github.com/piaozhx/SHTU-Beamer) 的校色和导航风格。[PowerPoint 示例](skills/shtu-slides/assets/shtu-template.pptx)包含一套母版和十种版式。
+
+### 和科研导师讨论选题
+
+可以带着一条观察开始。例如「$idea-evaluator 随机选样追平了我的复杂策略。我手头只有训练日志。哪些解释值得查？先看什么最能改变判断？」
+
+技能会区分观察与猜想，指出哪些主张需要收窄，给出能影响下一步决策的验证建议。明确要求打分时才给分。参见[选题与实验设计示例](skills/idea-evaluator/references/worked-examples.md)。
+
+### 从文献调研发现研究机会
+
+例如「$deep-research 我想了解调度算法如何权衡平均延迟和尾部延迟。先梳理研究脉络，遇到结论相反的关键论文就精读原文，检查负载、分位数和评测协议，最后指出值得验证的问题。」
+
+调研可以从宽主题逐步聚焦，也可以从实验中的异常回溯文献。查看[关键论文精读方法](skills/deep-research/references/close-reading.md)和[引用核验协议](skills/deep-research/references/citation-protocol.md)。若关键原文缺失，报告会说明哪些判断仍无法核实。需要具体设计实验时，可将证据和未解问题交给 `idea-evaluator`。
 
 ### 从论文主张到图表证据
 
-以下做法改编自普林斯顿大学 Zhuang Liu 的 [Writing Guide 中文版](https://github.com/zlab-princeton-internal/writing-guide/blob/09252b89402e7c0ee8ae8d6e63168c9a10aa519a/README_CN.md) 和 [Figure & Table Guide 中文版](https://github.com/zlab-princeton-internal/figure-guide/blob/9efba2eb4b2bbfc72a6ae0563c2f147dbf2eee6e/README_CN.md)，两份原作均采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。本仓库将其整理为下列写作和审读方法。示例为本仓库自拟，字体、篇幅和排版以目标刊会要求为准。
+可对照两份中文原文，参见 [Writing Guide 中文版](https://github.com/zlab-princeton-internal/writing-guide/blob/09252b89402e7c0ee8ae8d6e63168c9a10aa519a/README_CN.md) 和 [Figure & Table Guide 中文版](https://github.com/zlab-princeton-internal/figure-guide/blob/9efba2eb4b2bbfc72a6ae0563c2f147dbf2eee6e/README_CN.md)。示例为本仓库自拟，字体、篇幅和排版以目标刊会要求为准。
 
-1. **动笔前先试讲。** 用两三句话说清楚读者遇到了什么困难、工作改变了什么、证据在哪些条件下成立。[引言](skills/intro-drafter/SKILL.md)先交代有依据的矛盾。[正文](skills/paper-writer/references/section-guidance.md)优先呈现能检验主张的对照和例外，结论再说读者据此能做什么判断。
-2. **遮住正文读图。** 先看[主图](skills/figure-designer/references/solution-overview.md)能否认出关键操作，再看[实验图表](skills/figure-designer/references/experimental-results.md)和图注能否复述比较对象、条件和发现。把复述与摘要逐项比对。原指南的[流程图取舍](https://github.com/zlab-princeton-internal/figure-guide/blob/9efba2eb4b2bbfc72a6ae0563c2f147dbf2eee6e/examples/compare_pipeline_cn.png)和[字号对照](https://github.com/zlab-princeton-internal/figure-guide/blob/9efba2eb4b2bbfc72a6ae0563c2f147dbf2eee6e/examples/compare_page_cn.png)可直接用于组内讨论。
-3. **改完再读一遍成稿。** [润色](skills/paper-polish/SKILL.md)时保留会改变结论的限定词。[投稿前检查](skills/pre-submission-reviewer/SKILL.md)时对照源文件与最终 PDF，复核图注、附录、引用和投稿摘要，按实际栏宽检查最小刻度。
+1. **动笔前先试讲。** 用两三句话说清楚读者遇到了什么困难、工作改变了什么、证据在哪些条件下成立。引言先交代有依据的矛盾。正文优先呈现能检验主张的对照和例外，结论再说读者据此能做什么判断。
+2. **遮住正文读图。** 按[科研图表指南](skills/figure-designer/SKILL.md)检查主图能否突出关键操作，再试着只凭实验图表和图注复述比较对象、条件和发现。把复述与摘要逐项比对。原指南的[流程图取舍](https://github.com/zlab-princeton-internal/figure-guide/blob/9efba2eb4b2bbfc72a6ae0563c2f147dbf2eee6e/examples/compare_pipeline_cn.png)和[字号对照](https://github.com/zlab-princeton-internal/figure-guide/blob/9efba2eb4b2bbfc72a6ae0563c2f147dbf2eee6e/examples/compare_page_cn.png)可直接用于组内讨论。
+3. **改完再读一遍成稿。** [润色](skills/paper-writer/SKILL.md#润色已有文稿)时保留会改变结论的限定词。[投稿前检查](skills/pre-submission-reviewer/SKILL.md)时对照源文件与最终 PDF，复核图注、附录、引用和投稿摘要，按实际栏宽检查最小刻度。
 
 #### 这张表能支持“全面领先”吗？
 

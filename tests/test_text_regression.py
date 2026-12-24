@@ -8,43 +8,42 @@ SKILLS = Path(__file__).resolve().parents[1] / "skills"
 
 
 class ResearchTextRegression(unittest.TestCase):
-    def test_mindset_lookup_matches_library_ids_and_names(self):
-        folder = SKILLS / "rebuttal-guidance/references"
-        library = (folder / "mindset-library.md").read_text()
-        lookup = (folder / "mindset-matching-heuristics.md").read_text()
-        clusters = re.findall(r"^## Cluster (\d+): ([^（\n]+)（", library, re.M)
-        rows = re.findall(r"^\| (\d+) \| ([^|]+?) \|", lookup, re.M)
-        self.assertEqual(len(clusters), 6)
-        self.assertCountEqual(rows, clusters)
-
-    def test_technical_template_declares_its_number_of_steps(self):
-        skill = (SKILLS / "tech-paper-template/SKILL.md").read_text()
-        block = re.search(r"Fill the (\w+) cells:\n\n((?:\d+\. [^\n]+\n)+)", skill)
-        self.assertIsNotNone(block)
-        count = {"six": 6, "seven": 7}[block[1]]
-        self.assertEqual([int(n) for n in re.findall(r"^(\d+)\.", block[2], re.M)], list(range(1, count + 1)))
-
-    def test_standalone_skills_keep_shared_references_in_sync(self):
-        for source, target, titles in (
-            (
-                "paper-polish",
-                "paper-writer",
-                ("academic-phrasebank", "section-conventions", "ai-tone-guardrails"),
-            ),
-            ("paper-writer", "intro-drafter", ("prose-delivery", "evidence-discipline")),
+    def test_research_references_are_reachable(self):
+        for name in (
+            "idea-evaluator", "deep-research", "paper-writer",
+            "figure-designer", "pre-submission-reviewer", "rebuttal-guidance", "shtu-slides",
         ):
-            for title in titles:
-                with self.subTest(title=title):
+            with self.subTest(skill=name):
+                folder = SKILLS / name
+                pending = [folder / "SKILL.md"]
+                visited = set()
+                while pending:
+                    doc = pending.pop()
+                    if doc in visited:
+                        continue
+                    visited.add(doc)
+                    for link in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", doc.read_text()):
+                        if "://" not in link:
+                            target = (doc.parent / link).resolve()
+                            self.assertTrue(target.is_file(), f"{doc}: broken link {link}")
+                            if target.suffix == ".md" and folder in target.parents:
+                                pending.append(target)
+                self.assertFalse(set((folder / "references").glob("*.md")) - visited)
 
-                    def body(skill):
-                        text = (SKILLS / skill / "references" / f"{title}.md").read_text(encoding="utf-8")
-                        return re.sub(r"^<!--.*?-->\s*", "", text, count=1, flags=re.S)
-
-                    self.assertEqual(body(target), body(source))
+    def test_research_catalog_matches_installed_skills(self):
+        readme = (SKILLS.parent / "README.md").read_text(encoding="utf-8")
+        rows = re.findall(r"^\| \[`([\w-]+)`\]\((skills/[^)]+/SKILL.md)\) \|", readme, re.M)
+        installed = {
+            p.parent.name for p in SKILLS.glob("*/SKILL.md")
+            if not p.parent.name.startswith("dev-") and p.parent.name != "design-foundations"
+        }
+        self.assertCountEqual(rows, [(name, f"skills/{name}/SKILL.md") for name in installed])
+        for path in re.findall(r"\]\((skills/[^)#]+)", readme):
+            self.assertTrue((SKILLS.parent / path).is_file(), path)
 
     def test_research_skill_prompts_invoke_the_owning_skill(self):
         for skill in SKILLS.iterdir():
-            if skill.name.startswith("dev-") or skill.name == "pre-submission-reviewer" or not skill.is_dir():
+            if skill.name.startswith("dev-") or not skill.is_dir():
                 continue
             with self.subTest(skill=skill.name):
                 ui = (skill / "agents/openai.yaml").read_text(encoding="utf-8")

@@ -1,135 +1,25 @@
 ---
 name: rebuttal-guidance
 description: >-
-  按审稿意见逐条制定回应策略，定位可引用的证据和仍需补做的实验。
-  Plan a peer-review rebuttal or OpenReview response with concern-by-concern strategies and supporting manuscript evidence.
+  分析审稿意见，安排回应优先级与补充实验，直接起草、压缩或审读中英文 rebuttal 和修稿回复。
+  Plan, draft, shorten or review a rebuttal, OpenReview response or journal revision letter using verified evidence.
 license: CC-BY-NC-SA-4.0
 ---
 
-# Rebuttal Guidance
+# 回应审稿意见
 
-## Overview
+按作者请求交付。讨论策略时，指出最影响论文评价的质疑和可行的下一步。要求写作时，直接用指定语言起草回复，遵守适用的篇幅、匿名和补充材料要求。只问一条就聚焦这一条。
 
-This skill delivers **executable rebuttal guidance per concern**: structured plans,
-evidence pointers, tone and strategy priorities. It does **not** produce
-ready-to-paste rebuttal prose; the author writes the final text.
+## 找到真正需要回答的问题
 
-The core model is **conditional persuasion P(Z=1 | X, Y)**:
+读审稿原文，对照论文判断哪项结论受到了挑战。措辞严厉程度不能代表问题的重要性。留意审稿人明确提出的判断条件，例如“相同预算下优势是否仍在”。多位审稿人有相同疑问时可共用证据，保留各自的编号和独有问题。
 
-- **X**: reviewer mindset (behavior cluster inferred from review text)
-- **Y**: rebuttal strategy vector (which tactics to emphasize)
-- **Z**: success (score increase or paper accepted)
+优先处理会改变核心结论的质疑。先查现有材料能回答多少，再结合期限和成本，找出最能区分不同解释的补充验证。例如，若两种方法训练预算不同，优先做等预算对照。说明不同结果会怎样影响结论。
 
-## When to use
+## 把回应写清楚
 
-- User pastes Weaknesses / Questions from ICLR, NeurIPS, ICML, EMNLP, etc.
-- User asks how to respond to a specific reviewer comment.
-- User wants a structured plan before writing rebuttal prose.
-- User asks which tone or evidence strategy fits a harsh vs. open reviewer.
-- User says "reviewer ignored my rebuttal" and wants to recalibrate.
+- 先给明确答复，再用最有说服力的证据解释。简单问题可简短回答，注明原文位置。争议涉及前作时，核读原文，具体比较假设、方法和结果。
+- 语气平实、尊重。读者产生误解时，指出容易引起歧义的表述并澄清。不同意时，说明分歧在哪个前提、哪项证据支持自己的判断。对方指出了真实局限，就承认它，说明收窄范围后仍能得出什么结论。
+- 区分原稿已有证据、新增结果和计划。只引用核实过的数字、图表、文献和修改位置。未完成的实验或修改不能写成已经完成。证据不足时据实限定结论，待作者确认的事项另列在回复稿之外。
 
-## When NOT to use
-
-- User wants full rebuttal text copied verbatim → output guidance first; warn
-  against blind LLM paste.
-- User asks to evaluate a research idea → use `idea-evaluator`.
-- User asks for pre-submission paper review → use `pre-submission-reviewer`.
-- No review text provided → ask for it first.
-
----
-
-## Core procedure
-
-### Step 1: Inventory concerns
-
-Extract every numbered Weakness and Question from the pasted review. If the
-user pasted only one reviewer's block, ask whether other reviewers exist.
-
-Output a short table:
-
-| ID | Type | One-line summary |
-|----|------|-----------------|
-| R1.W1 | W | ... |
-| R1.Q1 | Q | ... |
-
-### Step 2: Classify each concern
-
-See: [references/concern-classification.md](references/concern-classification.md)
-
-Tag each item as one of:
-`misunderstanding | evidence_gap | novelty | baseline_fairness | scope_claim |
-writing_clarity | theory | efficiency | other`
-
-### Step 3: Match reviewer mindset (X)
-
-See: [references/mindset-matching-heuristics.md](references/mindset-matching-heuristics.md)
-
-Score the review on 5–7 behavior signals (openness, severity, constructiveness,
-specificity, skepticism, harshness, actionability). Map scores to a cluster in
-[references/mindset-library.md](references/mindset-library.md).
-
-State: **matched cluster name**, confidence (high / medium / low), and the
-specific phrases that triggered the match.
-
-### Step 4: Strategy priorities for this mindset (Y)
-
-From the matched cluster in [references/mindset-library.md](references/mindset-library.md), read:
-
-- **Historical up-rate**: describe observed outcomes in this historical cluster. These associations cannot predict an individual score or establish a causal benefit.
-- **Rule-stat diffs** (success vs. failure %): consider tactics associated with successful responses when they address the specific concern.
-- **Cohen's d effects**: highlight dimensions with d > 0.8 in success group.
-- **Success / failure patterns**: concrete do's and don'ts from data.
-- **Key strategy**: one-sentence summary for this cluster.
-
-Cross-check dimensions in [references/strategy-dimensions.md](references/strategy-dimensions.md).
-
-### Step 5: Per-concern guidance
-
-For each concern, emit a guidance block (not final prose):
-
-```
-### R?.W?: [short title]
-- **Concern type**: ...
-- **Mindset-aware strategy**: ...
-- **Recommended structure**: Acknowledge → Response → Evidence → Revision note
-- **Clarify from paper?**: yes/no: where to look (section, table, appendix)
-- **New experiment needed?**: yes/no: what exactly (no fabricated numbers)
-- **Tone note**: ...
-- **Template**: A / B / C: see references/response-templates.md
-- **Avoid**: ...
-```
-
-Do **not** fabricate experimental numbers. Mark anything unverified as
-`[TO VERIFY]`.
-
-### Step 6: Integrity gate
-
-Before finalizing, run through [references/checklist.md](references/checklist.md).
-
-Key flags:
-- Every W/Q has a guidance block.
-- No fabricated numbers.
-- Defensive phrases (e.g., "you misunderstood") flagged.
-- Overpromise risk flagged for scope_claim and evidence_gap types.
-
-### Step 7: Output format
-
-Deliver a `## Rebuttal Guidance` section containing:
-
-1. **Reviewer mindset summary**: cluster name, confidence, identifying phrases.
-2. **Global strategy priorities**: 3–5 bullets from mindset data.
-3. **Per-concern guidance**: Step 5 blocks for each W/Q.
-4. **Checklist highlights**: pass/fail on key integrity items.
-
----
-
-## Reference map
-
-| Purpose | File |
-|---------|------|
-| Concern type → response priority | [concern-classification.md](references/concern-classification.md) |
-| Reviewer signal → mindset cluster | [mindset-matching-heuristics.md](references/mindset-matching-heuristics.md) |
-| Mindset clusters with stats & patterns | [mindset-library.md](references/mindset-library.md) |
-| 10 strategy dimensions (Y) | [strategy-dimensions.md](references/strategy-dimensions.md) |
-| Response templates A / B / C | [response-templates.md](references/response-templates.md) |
-| Pre-submit integrity checklist | [checklist.md](references/checklist.md) |
+交付前逐条回看原评论，尤其注意一条意见中的多个问题。核对各处数字、承诺和修改状态是否一致。压缩篇幅时先删重复致谢、背景和自我评价，保留直接答复、关键证据和成立条件。

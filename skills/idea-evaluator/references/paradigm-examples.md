@@ -18,9 +18,8 @@ Technology Cycle, Hamming's Rule) is identified. The purpose is to
 show what a disruptive reframing looks like in the wild and to
 calibrate paradigm-shift analysis against real precedents.
 
-Examples 2, 3, and 4 appear in
-`handbook/02_Idea_Generation/2.3_进阶_如何做颠覆式创新.md` as
-illustrations for the principle they anchor.
+Treat these as prompts for reframing. Verify historical claims and
+the state of the literature independently before drawing novelty conclusions.
 
 ## 2. Example 1: Transformer architecture
 
@@ -88,20 +87,9 @@ illustrations for the principle they anchor.
 
 ## 6. Lessons across examples
 
-- All four examples combine two of the four principles. Single-
-  principle reframings are often weaker; the strongest disruptive
-  work triangulates between assumptions, pain-points, technology
-  shifts, and important problems.
-- Three of the four required a Technology Cycle element to be
-  actionable. Without the shift, the reframing is either premature
-  (the technology does not yet exist) or too late (the community has
-  already absorbed it).
-- None of the four is a one-paper contribution. Each opened a
-  research programme that spanned years. A paradigm-shift analysis
-  should aim for programme-scale reframings, not individual-paper
-  tweaks.
-- All four were risky at the time. The Transformer paper faced
-  scepticism; Adaptive Query Processing was initially dismissed as
-  impractical; agent-driven cleaning is still debated; multi-agent
-  frameworks are still proving their value. Disruptive work lives
-  with reception risk.
+Pick a change of assumption and ask what competing explanations it
+leaves open. For example, if several agents finish more work, compare
+them to a single agent given the same total budget, tools and recovery
+opportunities. If the gap shrinks, narrow the claim about coordination.
+An informative result on one well-chosen task can justify the pilot
+without committing to a whole research programme.

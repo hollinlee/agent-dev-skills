@@ -1,176 +1,24 @@
-# Report structure and formatting
+# 按研究阶段交付
 
-## Table of contents
+先看用户想用材料做什么。以下形式可以组合，篇幅随问题与证据调整。正文中的关键论断就近标出处，主要判断给原文位置。区分检索覆盖、已精读的工作和未能核实的内容。需要明确文献范围时给出实际检索日期、数据库、关键词与来源限制。
 
-1. The survey skeleton
-2. Title
-3. Abstract
-4. Introduction
-5. Methodology section
-6. Taxonomy section
-7. Branch sections
-8. Synthesis discussion
-9. Open problems
-10. Conclusion
-11. References
-12. Formatting discipline
-13. Length
+## 初入领域
 
-The deliverable reads like a real survey paper: explicit research questions,
-a systematic method, a structured taxonomy, cross-branch synthesis, and
-conclusions that the evidence has earned.
+用一小段话解释原始问题与关键分歧，接着画出分支和转折。可用一张表列出代表工作、它改变的假设、关键证据、后续修正和今天仍需理解的问题。给出阅读路径，说明先读哪篇的哪一部分、带着什么疑问读下一篇。少量精读也可形成有用的入门图景，明确这次覆盖的边界。
 
-## 1. The survey skeleton
+## 聚焦问题
 
-Numbering rule: all body sections are numbered consecutively (Introduction
-through Conclusion); only the Abstract and References go unnumbered. Branch
-count floats with the topic (typically two to four), so the section numbers
-of the discussion, open-problems, and conclusion sections float too.
+给出目前能支持的最具体回答和成立条件。把最近工作与反例放在同一张对照表或相邻段落中，标出可比与不可比的部分。解释哪条原文证据改变了判断。若仍有分歧，用一个能区分解释的观察或实验收尾。用户指定只要某种形式时按要求裁剪。
 
-```
-# [Topic]: [angle / core judgment]
+## 综述成文
 
-## Abstract
-[problem, scope, method, core findings, significance; one paragraph]
+完整综述默认交付 Markdown 文件。题目写清范围和视角。按内容安排章节，以下顺序可作起点。
 
-## 1. Introduction
-[why this survey is needed; the research questions RQ1..RQn; how the
- report is organized]
+1. **摘要与引言**交代问题、读者为什么需要这份综述、证据范围及核心认识。
+2. **检索与筛选方法**写明来源、检索日期与时间范围、代表性检索式、纳入排除标准、去重规则、实际语料规模和全文限制。只有实际执行过的步骤才能写成方法。按需解释不同证据类型能支持什么结论。不要把叙述性调研宣称为完成了系统综述。
+3. **研究演化与主题分支**说明关键定义、问题变化和分支之间的关系。按问题组织对照表，解释各主题交叉，保留支持和反对的工作。表注交代决定性比较条件，缺失值注明原因。
+4. **综合讨论**把各分支联系起来。说明哪些发现独立收敛、哪些依赖同一数据，哪些争议可由设置差异解释，哪些仍无法判断。
+5. **研究机会与局限**从具体证据推导待验证方向，交代复查结果、候选解释和区分它们的方法。外部检索受限时明确机会只相对于给定材料。
+6. **结论与参考文献**逐项回应研究问题，保留不确定性。统一著录作者、题名、出处、年份、版本及可核验 DOI 或原文链接。按用户或目标刊会要求排序，文中引用与文后条目双向一致。
 
-## 2. Methodology
-[search tools and perspectives; keywords; time range; inclusion and
- exclusion; final corpus size; why this taxonomy]
-[non-CS topics add an evidence-type table: type, meaning, credibility]
-
-## 3. Taxonomy
-[the classification axes, branches, and empty cells (= gaps), shown
- before the detail]
-
-## 4. [Branch one]
-[thematic prose with in-sentence comparison; a comparison table when
- three or more works are comparable; caption states the conclusion]
-
-## 5. [Branch two] ...
-
-## N. Synthesis discussion
-[cross-branch analysis: trends, tensions, shared findings]
-
-## N+1. Open problems and future directions
-[specific, literature-backed gaps]
-
-## N+2. Conclusion
-[answers RQ1..RQn, one by one; then the survey's own contribution]
-
-## References
-```
-
-## 2. Title
-
-Title = topic + angle, never topic alone.
-
-- Weak: "Large language models in medicine"
-- Strong: "Large language models in medical imaging: the gap between
-  general capability and clinical usability"
-
-## 3. Abstract
-
-One paragraph, roughly 150-250 words. Problem (why this investigation),
-scope (what it covers), method (how), core findings (the two or three that
-matter), significance (why the reader should care). The abstract gives
-direction; it does not enumerate every conclusion. Its job is to let the
-reader decide whether to read on.
-
-## 4. Introduction
-
-Answers three questions:
-
-1. **Why is this survey needed?** Not "the field matters" (that needs no
-   survey), but "what existing understanding or existing surveys lack, and
-   what this one adds".
-2. **What exactly will it answer?** Two or three research questions, each
-   concrete and answerable. "How is CRISPR doing clinically" is not an RQ;
-   "which diseases have phase-III or approved CRISPR therapies" is.
-3. **How is it organized?** One paragraph of structure preview.
-
-## 5. Methodology section
-
-Search perspectives (list them), main keyword groups, time range, inclusion
-and exclusion criteria, final corpus size, and the reasoning behind the
-taxonomy design. For non-CS topics, include the evidence-type table so the
-reader can weigh different kinds of evidence.
-
-## 6. Taxonomy section
-
-The survey's skeleton, shown before the detail. A good taxonomy has MECE
-axes, visible empty cells (each one a gap and a finding), identified
-straddlers (works that challenge the axes), and branches that align with the
-RQs so each branch answers part of the question set.
-
-## 7. Branch sections
-
-Internal structure of each branch:
-
-1. One opening sentence placing the branch in the framework.
-2. Thematic prose, comparing works within sentences when comparable evidence exists: consensus, divergence,
-   and the conditions that explain divergence.
-3. A comparison table when three or more works are comparable (columns are
-   dimensions; missing values read "not reported"; caption states the
-   conclusion).
-4. An optional one-line takeaway for long branches.
-
-## 8. Synthesis discussion
-
-Not a recap of the branches. Cross-branch analysis only: trends all branches
-share; tensions between one branch's conclusions and another's premises;
-methodological problems the core papers have in common (for example, none
-independently replicated); the key cross-branch comparison table if none
-appeared earlier.
-
-## 9. Open problems
-
-Specific and literature-backed, never "more research is needed":
-
-- Weak: "this direction needs more study"
-- Strong: "the [X by Y] cell of the taxonomy is empty: no work applies X
-  under Y, although the branch-two evidence suggests it would matter
-  because..."
-
-Absence claims need evidence too: "no work retrieved" is only writable after
-the search actually looked.
-
-## 10. Conclusion
-
-Answers the Introduction's research questions one by one; that closes the
-loop the Introduction opened. No new evidence here. The final paragraph
-states what the survey itself contributes: the new framing, the exposed
-tension, or the mapped gap, not "we wrote a survey".
-
-## 11. References
-
-Strictly uniform format, numbered in order of first appearance:
-
-```
-[1] Author1, Author2, et al., "Title," Venue, Year.
-[2] Author1, Author2, "Title," arXiv:XXXX.XXXXX, Year.
-```
-
-More than three authors: et al. Titles in quotes. For online research, include a verified DOI or original-source link in the form requested by the user or venue. Check metadata and claim support separately.
-
-## 12. Formatting discipline
-
-1. Section headings are theme names, not mechanical labels.
-2. No emoji.
-3. Bold only for core judgments and first occurrences of key terms.
-4. No boilerplate openings ("With the rapid development of AI..."); open
-   with a concrete fact.
-5. Citations as bracketed numbers.
-6. Mixed-language text keeps technical terms in English with a half-width
-   space between English and Chinese.
-7. Evidence strength is carried by wording (the hedge ladder), never by
-   explicit labels.
-
-## 13. Length
-
-No hard cap. Long enough to answer the RQs, and nothing that does not
-advance them: the self-check is that deleting a paragraph must hurt an RQ's
-answer, or the paragraph was padding.
+研究笔记允许保留检索缺口和证据定位，投稿正文只保留能核验的表述。完整调研可将精读记录或检索式放在附录，便于继续研究。

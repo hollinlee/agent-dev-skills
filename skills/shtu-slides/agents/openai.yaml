@@ -1,4 +1,4 @@
 interface:
   display_name: "上海科技大学学术汇报"
-  short_description: "用上科大模板制作组会、开题或答辩幻灯片，支持十套 PPTX 版式和 LaTeX Beamer"
+  short_description: "用上科大模板制作组会、开题或答辩幻灯片，支持十种 PPTX 版式和 LaTeX Beamer"
   default_prompt: "请用 $shtu-slides 按上科大母版整理一份可编辑的组会汇报。页标题只点明主题。按材料选择图、公式或表格，科研图按论文标准统一绘制，文献优先单栏。"

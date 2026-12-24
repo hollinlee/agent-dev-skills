@@ -11,7 +11,7 @@
 
 ## 1. Core idea
 
-Do not start from the literature. Start from the physical or
+For an exploratory exercise, start from the physical or
 mathematical essence of the problem. Existing solutions inherit
 assumptions from the moment they were designed, and those assumptions
 may have quietly stopped being true. First Principles thinking
@@ -26,8 +26,8 @@ that does not require it.
 
 ### Procedure
 
-1. Write down the three most widely-held assumptions in the subfield.
-   State each as a single declarative sentence.
+1. Write down a candidate assumption. Verify its prevalence before
+   claiming it is shared by the field.
 2. For each assumption, write its original justification (why was it
    adopted in the first place?).
 3. For each assumption, ask what has changed since that justification

@@ -1,80 +1,37 @@
 ---
 name: figure-designer
 description: >-
-  设计或评审论文动机图、方法示意图、实验结果图与表格，检查图注、数据表达和最终版面。
-  Design or critique paper figures, Figure 1, method diagrams, results plots, research tables and captions.
+  设计、绘制或评审论文主图、方法示意图、实验结果图与表格，检查图注、数据表达和最终版面。
+  Design, draw or critique paper figures, Figure 1, method diagrams, results plots, research tables and captions.
 license: CC-BY-NC-SA-4.0
 ---
 
-# Figure Designer
+# 科研图表
 
-## Start with the reader's question
+遮住正文，只看关键图表和图注，读者能说清最重要的发现及其成立条件吗？设计时先想清读者应该看出什么。审图时先看图，再读图注，最后对照正文和原始数据，优先指出会导致误读的地方。
 
-Identify the comparison or operation a reader should be able to explain
-after seeing the figure or table. For an audit, inspect the supplied
-artifact before reading the surrounding argument. Write down what the
-visual alone suggests, then read its caption, then compare that reading
-with the paper and source data. Flag any missing condition that would
-change the conclusion.
+## 让读者看懂核心想法
 
-Use the requested venue, final column width and existing paper style.
-For layout and visual review, use the paper-figure branch of
-[design foundations](../design-foundations/SKILL.md) when installed.
-Standalone installations can use [design rules](references/design-rules.md).
+- 主图突出关键操作及其后果。用同一输入并排展示新旧方法，往往比画完整流程更清楚。删细节时保留决定机制的关系，例如教师模型的更新方向。算法用几行伪代码就能讲清时，可以直接用。
+- 用有代表性的真实样例展示困难和结果。生成任务展示实际输出，比较时统一裁剪范围和显示比例。保留会改变结论的失败样本，明确区分模型输出和参考答案。
+- 图注写清读者应看到的发现、比较条件和必要的符号含义。示意图可提示从哪里看起、沿哪条路径读。
 
-## Choose the form
+## 把图画清楚
 
-- A [motivating example](references/motivated-example.md) shows why the
-  problem matters. If the introduction follows a real case, reuse that
-  input and check its outputs against the supplied material.
-- A [method diagram](references/solution-overview.md) explains the key
-  change. Choose a mechanism sketch or a detailed pipeline according to
-  the reader's question.
-- For [experimental results](references/experimental-results.md), use a
-  plot to reveal a trend or trade-off, a table for precise comparisons,
-  and matched samples to show actual behavior. For visual generation,
-  show outputs alongside aggregate scores. If samples are missing,
-  identify the missing evidence and keep the design separate from results.
+- **字体**。图中文字首选 Arial 或 Helvetica，数学符号与正文一致。标签用常规字重，少量强调。按最终栏宽设计，图例、刻度和标注的字号接近图注。空间不足时先重排图例或拆分面板。
+- **框与箭头**。文字和细边框之间留少量均匀空隙，框随内容大小调整。默认用黑色文字、细黑边和尖头细箭头，箭身基本跨满两框之间的空隙。用留白或浅色底分组，删去多余的分隔线和阴影。
+- **配色**。同一对象跨图保持同色，可从深紫 `#483e8c`、蓝 `#1b76d2`、暖橙 `#dc8969` 中试配。曲线配合点形或线型，去色后仍能区分。热图表示大小用渐变色，表示相对基准的偏差可用蓝橙双色，标清色标和基准。
+- **坐标**。折线图和散点图通常略宽于高。刻度取易读的整齐间隔，可加淡虚线辅助读数。表示绝对大小的柱子用直角矩形，从零起画。比较高基线上的细小差异可用点图。标明单位、对数轴和局部放大范围。
+- **表格**。精确比较用表，趋势用图。表格通常去掉竖线，横线只分隔有意义的组。留足行距，同类数值列等宽、对齐小数点，表头居中对准数值。
 
-A paper can be planned around an early figure. Keep provisional ideas
-visibly distinct from measurements. For a full manuscript review use
-`pre-submission-reviewer`, for editable reconstruction of an existing
-diagram use `drawio-reconstruction`, and for slides use `shtu-slides`.
+## 让比较经得起核对
 
-## Compose and verify
+图和表从同一份原始记录生成。核对比较条件、指标方向和精度，缺失值与零分开。只在可比范围内加粗各列最优值，并列同等处理。若舍入掩盖了差异，调整显示精度或在图注说明。加粗不代表统计显著。
 
-1. Sketch the reading order. Specify panel positions, data marks or
-   table columns, exact labels, units and the target of each annotation.
-   Keep one comparison per row of panels. If two layouts tell different
-   stories, compare them at publication size before polishing either.
-2. Use the [tool matrix](references/tools.md) when choosing an editor or
-   plotting library. Keep the editable source and generation inputs with
-   the export. Regenerate numbers from data when available.
-3. Draft a caption that states the finding or mechanism, identifies the
-   conditions and explains any symbols, error bars or exceptions a reader
-   needs. Check numbers, signs and units against the source.
-4. Apply the [design rules](references/design-rules.md) to the actual
-   output. Check grayscale, annotation endpoints and placement in the
-   compiled page. A screenshot can show clutter but cannot establish
-   vector content or physical font size by itself.
+保留不同预算下的排名反转和有意义的不确定性。误差线注明重复次数、采样单位和区间含义。对照原始数据抽查最优值、例外与缺失项，再核对图注和正文的说法。
 
-## Deliver
+## 放回论文检查
 
-Match the requested scope. For a design brief give the recommended form,
-a drawable layout, labels, caption and export guidance. For a requested
-artifact provide the file and editable source when available. For an audit
-identify each problem by page, panel or cell, explain the likely misreading
-and give the smallest effective fix. Prioritize misleading comparisons,
-then illegibility, then polish. Distinguish inspected results from proposed
-checks when the data, introduction or final PDF is missing.
-
-For a full design report, cover the figure type, choice of representation
-and alternatives, layout, annotations, tool, visual audit, evidence checks
-and prioritized fixes. In `figure-audit` mode start with the supplied
-visual and lead with findings. Mark a materially false reading CRITICAL,
-a barrier to recovering the comparison MAJOR and minor polish MINOR.
-Report unverified properties separately from passes and failures.
-
-Adapted for research workflows from Zhuang Liu (Princeton),
-[Figure & Table Guide](https://github.com/zlab-princeton-internal/figure-guide)
-([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+- 主图给足宽度。并排子图共同回答一个问题，连同轴标签和刻度一起看是否平衡，子图注首行对齐。图注靠近所属图表，实验图表尽量放在正文首次讨论处附近。版式以目标刊会为准。
+- 在编译后的 PDF 中以 100% 查看最小文字、线条和裁切边缘。曲线、文字、示意图优先直接导出矢量 PDF，照片和生成样例保留原始像素。裁掉多余白边后复查箭头和最外侧刻度。
+- 构思时可并排试几种布局，按需参考[视觉设计基础](../design-foundations/SKILL.md)。交付成图时保留可编辑源文件和数据依据。审图意见定位到具体面板或单元格，说明误读风险和改法。只有截图时，注明原始数据、印刷字号和矢量格式等无法核实的部分。
