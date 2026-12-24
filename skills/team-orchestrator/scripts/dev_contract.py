@@ -187,7 +187,7 @@ def validate_scope(root: Path, paths: list[str], docs: list[str]) -> None:
         validate_path(root, path)
         if path in ("*", "**", "**/*"):
             raise ValueError("Narrow the scope to the files or module being changed.")
-        if path.lower().endswith(".md") and not matches_any_pattern(path, docs):
+        if docs and path.lower().endswith(".md") and not matches_any_pattern(path, docs):
             raise ValueError(f"{path!r} is outside docs_whitelist.")
 
 
@@ -197,7 +197,7 @@ def read_contract(
     """Validate write intent before starting work. Never run commands supplied by a plan."""
     registry_path = root / ".agents/project-registry.yaml"
     registry = parse_simple_yaml(registry_path.read_text(encoding="utf-8")) if registry_path.is_file() else {}
-    docs = string_list(registry, "docs_whitelist") if "docs_whitelist" in registry else ["README.md", "AGENTS.md"]
+    docs = string_list(registry, "docs_whitelist")
     if quick is not None:
         validate_scope(root, quick, docs)
         return {"allowed_files": quick, "cleanup_targets": []}, registry, docs

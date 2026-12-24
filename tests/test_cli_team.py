@@ -12,7 +12,7 @@ from pathlib import Path
 from threading import Event
 from unittest.mock import patch
 
-SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "dev-delegate" / "scripts"
+SCRIPTS = Path(__file__).resolve().parents[1] / "skills" / "team-orchestrator" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import codex_dispatch as dispatch
 

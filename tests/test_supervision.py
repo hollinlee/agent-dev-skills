@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
-BASE = SKILLS / "dev-delegate"
+BASE = SKILLS / "team-orchestrator"
 BOARD = BASE / "scripts/supervise.py"
 CREW = BASE / "scripts/crew.py"
 GOVERN = SKILLS / "dev-govern/scripts/govern.py"
@@ -108,6 +108,73 @@ class SupervisorTests(unittest.TestCase):
         self.submit("page", "h1")
         self.assertIn("acceptance", self.board("reserve", "contract", code=2))
         self.assertEqual(self.accept("page")["next_batch"], ["contract"])
+
+    def test_persistent_members_and_temporary_workers(self):
+        result = self.board("init", BASE / "references/members.example.json")
+        self.assertEqual(result["next_batch"], ["interaction"])
+        for key, member in (("interaction", "design-lead"), ("drafts", "engineer")):
+            assignment = self.start(key, f"host-{key}")
+            self.assertEqual(assignment["member"], member)
+            self.assertIn(member, assignment["instructions"])
+            self.assertEqual(assignment["skills"], ["dev-ui"])
+            self.submit(key, f"host-{key}")
+            result = self.accept(key)
+        self.assertEqual(result["next_batch"], ["inspect", "try"])
+        self.assertIsNone(result["jobs"]["try"]["member"])
+
+    def test_same_member_can_change_roles_but_cannot_work_twice_at_once(self):
+        result = self.init([
+            job("papers", member="investigator", parallel="research", skills=["deep-research"]),
+            job("proposal", "plan", member="Investigator", parallel="research"),
+            job("replicate", member="replicator", parallel="research"),
+        ])
+        self.assertEqual(result["next_batch"], ["papers", "replicate"])
+        self.start("papers", "worker")
+        self.assertIn("Member busy", self.board("reserve", "proposal", code=2))
+        self.submit("papers", "worker")
+        self.assertIn("proposal", self.accept("papers")["next_batch"])
+        self.board("reserve", "proposal")
+        self.assertIn("fresh", self.board("bind", "proposal", "--attempt", 1, "--handle", "worker", code=2))
+        status = self.board("bind", "proposal", "--attempt", 1, "--handle", "new-run")
+        self.assertEqual(status["jobs"]["proposal"]["member"], "Investigator")
+
+    def test_identity_is_independent_of_session_and_role(self):
+        for member in ("Author", "helper"):
+            jobs = [
+                job("source", member="author", coauthors=["Helper"]),
+                job("synthesis", deps=["source"]),
+                job("audit", "review", ["synthesis"], member=member),
+            ]
+            self.assertIn("author", self.init(jobs, code=2))
+        jobs = [job("inspect", "review", member="A"), job("use", "trial", member="a")]
+        self.assertIn("different members", self.init(jobs, code=2))
+        for invalid in ({"member": ""}, {"skills": "dev-plan"}, {"coauthors": ["a/b"]}):
+            self.assertIn("Invalid", self.init([job("source", **invalid)], code=2))
+
+    def test_member_handoff_retains_prior_authorship(self):
+        self.init([job("work", member="A"), job("audit", "review", ["work"], member="B")])
+        self.start("work", "initial")
+        replace = ("--attempt", 1, "--stopped", "--note", "retain existing analysis", "--member")
+        before = self.path.read_bytes()
+        self.assertIn("author", self.board("replace", "work", *replace, "B", code=2))
+        self.assertEqual(before, self.path.read_bytes())
+        self.board("replace", "work", *replace, "C")
+        assignment = self.start("work", "new")
+        self.assertEqual(assignment["coauthors"], ["A"])
+        self.assertEqual(assignment["member"], "C")
+        self.submit("work", "new", 2)
+        self.accept("work", 2)
+        self.start("audit", "independent")
+        self.assertIn("author", self.board("replace", "audit", *replace, "A", code=2))
+
+    def test_former_reviewer_cannot_take_over_black_box_trial(self):
+        self.init([job("inspect", "review", member="A", parallel="p"),
+                   job("use", "trial", member="B", parallel="p")])
+        self.start("inspect", "r")
+        self.start("use", "t")
+        flags = ("--attempt", 1, "--note", "handoff", "--stopped", "--member")
+        self.board("replace", "inspect", *flags, "C")
+        self.assertIn("different members", self.board("replace", "use", *flags, "A", code=2))
 
     def test_incompatible_jobs_and_submitted_scope(self):
         result = self.init(

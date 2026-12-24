@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-SCRIPT = Path(__file__).resolve().parents[1] / "skills/dev-delegate/scripts/parallel_guard.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "skills/team-orchestrator/scripts/parallel_guard.py"
 SPEC = importlib.util.spec_from_file_location("parallel_guard", SCRIPT)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)

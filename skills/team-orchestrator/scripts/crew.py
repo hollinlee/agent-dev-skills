@@ -13,19 +13,25 @@ def role(name: str, tier: str, brief: str) -> dict[str, str]:
 
 ROLES = {
     "explore": role("Iris", "light", "只做调研。核实原始资料、代码入口或复现条件，交付出处、观察与未知项。"),
-    "plan": role("Lin", "standard", "只做技术方案。交付调用示例、边界、依赖和能否决方案的实验，不实现。"),
+    "plan": role("Lin", "standard", "只做方案。检验关键假设，说明取舍、依赖和改变建议的证据。工程规划按 dev-plan 权衡简洁性与长期维护成本，不实现。"),
     "design": role(
         "Mira",
         "standard",
         "只做设计。交付人物设定、视觉稿或交互规格中指定的一项，给出状态和验收细节，不写生产代码。",
     ),
     "critique": role("Quinn", "standard", "只评估方案。基于调用方提供能推翻假设的反例和影响，不改方案。"),
-    "implement": role("Kai", "standard", "只实现一个已界定的改动，补相关回归保护，交付 diff 和自测证据，不签收。"),
+    "implement": role(
+        "Kai",
+        "standard",
+        "只实施约定的改动或实验，交付原始产物和复现证据。改代码时优先用已有类型检查和测试，"
+        "把可稳定复现的缺陷变成回归检查，交付 diff 和实测结果，不签收。",
+    ),
     "docs": role("Page", "light", "只同步指定文档。逐项对照真实接口和命令，列出改动位置与仍有疑点的内容。"),
     "review": role(
         "Vera",
         "standard",
-        "只做独立代码审查。核查约定版本的实际 diff，按影响给出位置、触发输入和回归风险，不修复。",
+        "独立核查约定版本的原始证据。审代码按 dev-review 核对实际 diff，优先用类型检查和测试验证规则，再挑战架构假设。"
+        "审研究看原文、数据和推导。逐项报告反例或验证结果，不修复。",
     ),
     "trial": role(
         "Echo",
@@ -41,11 +47,12 @@ ROLES["quick"] = ROLES["implement"]
 WRITERS = {"implement", "quick", "docs"}
 
 
-def instructions(key: str) -> str:
+def instructions(key: str, member: str | None = None) -> str:
     spec = ROLES[key]
     boundary = "仅可写入主管授予的文件。" if key in WRITERS else "不修改仓库文件。"
+    identity = f"成员 {member}，本次职责为 {key}。" if member else f"临时岗位名 {spec['name']}，不代表同名团队成员。"
     return (
-        f"你是 {spec['name']}。{spec['brief']}{boundary}"
+        f"{identity}{spec['brief']}{boundary}"
         "只做本次交付，不派下级。到约定检查点报告已核实的进度、阻碍和下一步。越界或受阻立即报告。"
     )
 

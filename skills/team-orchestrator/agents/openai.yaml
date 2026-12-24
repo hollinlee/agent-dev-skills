@@ -1,0 +1,4 @@
+interface:
+  display_name: "团队协作与验收"
+  short_description: "按项目分工组织科研与工程团队，协调长期成员、临时专员、资源和独立验收"
+  default_prompt: "请用 $team-orchestrator 按现有分工组织这项工作，跟进关键依赖，按实际证据验收并说明未覆盖项。"

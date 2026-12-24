@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DISPATCH_SCRIPT = REPO_ROOT / "skills" / "dev-delegate" / "scripts" / "codex_dispatch.py"
+DISPATCH_SCRIPT = REPO_ROOT / "skills" / "team-orchestrator" / "scripts" / "codex_dispatch.py"
 INIT_TASK_SCRIPT = REPO_ROOT / "skills" / "dev-plan" / "scripts" / "init_task.py"
 VERIFY_GATE_SCRIPT = REPO_ROOT / "skills" / "dev-review" / "scripts" / "verify_gate.py"
 GOVERN_SCRIPT = REPO_ROOT / "skills" / "dev-govern" / "scripts" / "govern.py"
@@ -105,9 +105,70 @@ sys.exit(int(os.environ.get("MOCK_EXIT", 0)))
         codex_path.chmod(codex_path.stat().st_mode | stat.S_IEXEC)
         return codex_path
 
+    def test_optional_registry_keeps_scope_and_link_checks(self) -> None:
+        (self.proj / "指南.md").write_text("# 指南\n", encoding="utf-8")
+        gate = ["--allowed-files", "指南.md"]
+        for flags in (["--preflight"], []):
+            result = run_py(VERIFY_GATE_SCRIPT, *gate, *flags, cwd=self.proj)
+            self.assertEqual(result.returncode, 0, result.stdout)
+        outside = run_py(VERIFY_GATE_SCRIPT, "--allowed-files", "other.md", cwd=self.proj)
+        self.assertEqual(json.loads(outside.stdout)["violations"][0]["type"], "OUT_OF_SCOPE_FILE")
+        self.assertEqual(run_py(GOVERN_SCRIPT, "validate", cwd=self.proj).returncode, 0)
+        init = run_py(GOVERN_SCRIPT, "init", cwd=self.proj)
+        self.assertFalse(json.loads(init.stdout)["registry_found"])
+        registry = self.proj / ".agents/project-registry.yaml"
+        self.assertFalse(registry.exists())
+        (self.proj / "AGENTS.md").write_text("rule\n" * 125, encoding="utf-8")
+        init = run_py(GOVERN_SCRIPT, "init", "--registry", cwd=self.proj)
+        self.assertFalse(json.loads(init.stdout)["whitelist_enabled"])
+        self.assertTrue(registry.exists())
+        valid = json.loads(run_py(GOVERN_SCRIPT, "validate", cwd=self.proj).stdout)
+        self.assertTrue(valid["ok"], valid)
+        self.assertEqual(valid["warnings"][0]["type"], "AGENTS_MD_BLOAT")
+        (self.proj / "指南.md").write_text("[缺失](missing.md)\n", encoding="utf-8")
+        for command in ("validate", "sync-check"):
+            result = run_py(GOVERN_SCRIPT, command, cwd=self.proj)
+            self.assertIn("BROKEN_DOC_LINK", result.stdout)
+            self.assertEqual(result.returncode, 1)
+        registry.write_text('assets:\n  shared_modules: ["missing.py"]\ndocs_whitelist: []\n', encoding="utf-8")
+        invalid = json.loads(run_py(GOVERN_SCRIPT, "validate", cwd=self.proj).stdout)
+        self.assertFalse(invalid["whitelist_enabled"])
+        self.assertIn("MISSING_REGISTERED_ASSET", {i["type"] for i in invalid["issues"]})
+
+    def test_finish_preserves_reused_task_evidence_and_requires_explicit_discard(self) -> None:
+        task = self.proj / ".dev/tasks/profile"
+        finish = ("finish", "--task-id", "profile", "--no-doc-impact", "benchmark only")
+        saved = []
+        for run in ("baseline", "candidate"):
+            (task / "measurements").mkdir(parents=True)
+            (task / "measurements/raw.csv").write_text(run, encoding="utf-8")
+            (task / "decision.md").write_text("Keep old algorithm", encoding="utf-8")
+            result = run_py(GOVERN_SCRIPT, *finish, cwd=self.proj)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            report = json.loads(result.stdout)
+            self.assertFalse(report["discarded"])
+            saved.append(self.proj / report["archived_to"])
+            self.assertFalse(task.exists())
+        self.assertNotEqual(*saved)
+        self.assertEqual(json.loads(run_py(GOVERN_SCRIPT, "status", cwd=self.proj).stdout)["tasks"], [])
+        task.mkdir()
+        (task / "state.json").write_text('{"active_runs":{"job":{}}}', encoding="utf-8")
+        blocked = run_py(GOVERN_SCRIPT, *finish, "--discard", cwd=self.proj)
+        self.assertEqual(blocked.returncode, 1)
+        self.assertTrue((task / "state.json").is_file())
+        (task / "state.json").write_text("{}", encoding="utf-8")
+        discard = json.loads(run_py(GOVERN_SCRIPT, *finish, "--discard", cwd=self.proj).stdout)
+        self.assertTrue(discard["discarded"])
+        self.assertIsNone(discard["archived_to"])
+        self.assertFalse(task.exists())
+        self.assertEqual([(d / "measurements/raw.csv").read_text() for d in saved], ["baseline", "candidate"])
+        for directory in saved:
+            self.assertEqual((directory / "decision.md").read_text(), "Keep old algorithm")
+            git(self.proj, "check-ignore", str(directory / "decision.md"))
+
     def test_govern_init_validate_and_finish_lifecycle(self) -> None:
         # 1. Init repository governance
-        res = run_py(GOVERN_SCRIPT, "init", cwd=self.proj)
+        res = run_py(GOVERN_SCRIPT, "init", "--whitelist", cwd=self.proj)
         self.assertEqual(res.returncode, 0, res.stderr)
         init_payload = json.loads(res.stdout)
         self.assertTrue(init_payload["ok"])
@@ -428,6 +489,7 @@ sys.exit(int(os.environ.get("MOCK_EXIT", 0)))
         self.assertFalse((self.proj / "SHOULD_NOT_RUN").exists())
 
     def test_invalid_contract_never_launches_implementation(self):
+        run_py(GOVERN_SCRIPT, "init", "--whitelist", cwd=self.proj)
         env = self._mock_env()
         for bad in (
             None,

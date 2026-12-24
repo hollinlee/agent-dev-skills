@@ -22,7 +22,7 @@ def find_repo_root(start: Path) -> Path:
 
 
 def load_yaml_via_sibling(path: Path) -> dict[str, Any]:
-    dispatch_dir = Path(__file__).resolve().parents[2] / "dev-delegate" / "scripts"
+    dispatch_dir = Path(__file__).resolve().parents[2] / "team-orchestrator" / "scripts"
     if dispatch_dir.is_dir():
         sys.path.insert(0, str(dispatch_dir))
         import dev_contract  # type: ignore

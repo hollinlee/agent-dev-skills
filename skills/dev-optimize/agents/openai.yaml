@@ -1,0 +1,4 @@
+interface:
+  display_name: "性能优化与验证"
+  short_description: "定位算法、系统与科研计算瓶颈，用等价负载验证正确性、收益和维护成本"
+  default_prompt: "请用 $dev-optimize 测量基线并定位瓶颈，选择易维护的优化方案。验证结果等价，给出可复现的端到端对照和代价。"

@@ -44,8 +44,8 @@ class ResearchSkillsIntegrityTest(unittest.TestCase):
     def test_all_skills_have_valid_frontmatter(self) -> None:
         skill_dirs = sorted(p for p in SKILLS_DIR.iterdir() if p.is_dir())
         expected = set(EXPECTED_RESEARCH_SKILLS) | {
-            "design-foundations", "dev-delegate", "dev-docs", "dev-govern",
-            "dev-plan", "dev-review", "dev-ui",
+            "design-foundations", "team-orchestrator", "dev-docs", "dev-govern",
+            "dev-plan", "dev-review", "dev-ui", "dev-optimize",
         }
         self.assertFalse(expected - {p.name for p in skill_dirs})
         for skill_dir in skill_dirs:

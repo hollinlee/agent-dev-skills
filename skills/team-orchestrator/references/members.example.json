@@ -1,0 +1,76 @@
+[
+  {
+    "id": "interaction",
+    "role": "design",
+    "depends_on": [],
+    "goal": "明确工作台切换成员时草稿的保存范围和可见反馈",
+    "accept": "在同一页面内切换成员，各自保留未发送文本。切换不发送，空草稿不显示别人的内容。",
+    "reads": [
+      "web/app.js"
+    ],
+    "writes": [],
+    "resources": [],
+    "member": "design-lead",
+    "skills": [
+      "dev-ui"
+    ]
+  },
+  {
+    "id": "drafts",
+    "role": "implement",
+    "depends_on": [
+      "interaction"
+    ],
+    "goal": "按成员隔离当前页面内的草稿，补充切换回归测试",
+    "accept": "甲乙反复切换仍各自保留原文，发送甲的消息只清除甲的草稿。无新增持久存储。",
+    "reads": [
+      "web/app.js"
+    ],
+    "writes": [
+      "web/app.js",
+      "tests/drafts.js"
+    ],
+    "resources": [],
+    "member": "engineer",
+    "skills": [
+      "dev-ui"
+    ]
+  },
+  {
+    "id": "inspect",
+    "role": "review",
+    "depends_on": [
+      "drafts"
+    ],
+    "parallel": "verify",
+    "goal": "检查已完成版本的代码差异和测试",
+    "accept": "检查成员标识、延迟回执和切换顺序，确认未写入持久存储，记录证据或反例。",
+    "reads": [
+      "web/app.js",
+      "tests/drafts.js"
+    ],
+    "writes": [],
+    "resources": [],
+    "skills": [
+      "dev-review"
+    ]
+  },
+  {
+    "id": "try",
+    "role": "trial",
+    "depends_on": [
+      "drafts"
+    ],
+    "parallel": "verify",
+    "goal": "在同一版本的隔离演示页用合成账号和模拟回执试用",
+    "accept": "甲乙各输入不同草稿，切换无串文或自动发送。模拟发送甲后切到乙，甲的回执不应清空乙的草稿。",
+    "reads": [],
+    "writes": [],
+    "resources": [
+      "browser:isolated-demo"
+    ],
+    "skills": [
+      "dev-review"
+    ]
+  }
+]

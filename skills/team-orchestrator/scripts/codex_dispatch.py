@@ -240,7 +240,7 @@ def build_role_prompt(
 ) -> str:
     plan = f"`.dev/tasks/{task_id}/plan.md`"
     lines = [
-        f"你是 {instance or worker_name(role, shard)}。{ROLES[role]['brief']}",
+        f"临时岗位名 {instance or worker_name(role, shard)}，不代表同名团队成员。{ROLES[role]['brief']}",
         "只做本次交付，不派下级。到约定检查点报告已核实的进度、阻碍和下一步。",
         "用中文简报，区分观察、推测和未验证项。",
     ]

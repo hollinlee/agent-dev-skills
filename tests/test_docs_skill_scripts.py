@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Unit tests for dev-docs (docs_audit.py) and its dev-govern auto-handoff hooks."""
 
 from __future__ import annotations
@@ -9,7 +8,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DOCS_AUDIT_SCRIPT = REPO_ROOT / "skills" / "dev-docs" / "scripts" / "docs_audit.py"
@@ -48,6 +46,84 @@ class DevDocsScriptsTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
+    def test_governance_policy_is_separate_from_content_review(self) -> None:
+        run_py(GOVERN_SCRIPT, "init", "--whitelist", cwd=self.proj)
+        (self.proj / "AGENTS.md").write_text("# Rules\n" + "Instruction\n" * 121, encoding="utf-8")
+        (self.proj / "README.md").write_text("# Export\nSee the guide.\n", encoding="utf-8")
+        (self.proj / "extra.md").write_text("# Export\nFirst step\nSecond step\n", encoding="utf-8")
+        result = run_py(DOCS_AUDIT_SCRIPT, "audit", "--max-lines", "2", cwd=self.proj)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["issues"], [])
+        self.assertEqual({w["type"] for w in report["warnings"]}, {"EMPTY_DOC", "DUPLICATE_TITLE", "OVERSIZED_DOC"})
+        self.assertNotIn("AGENTS.md", [w.get("path") for w in report["warnings"]])
+        governance = json.loads(run_py(GOVERN_SCRIPT, "validate", cwd=self.proj).stdout)
+        self.assertEqual(governance["recommended_skill"], "dev-govern")
+        self.assertEqual({i["type"] for i in governance["issues"]}, {"UNWHITELISTED_MARKDOWN"})
+        self.assertEqual([w["type"] for w in governance["warnings"]], ["AGENTS_MD_BLOAT"])
+
+    def test_scan_skill_pack_links_images_and_fences(self) -> None:
+        folder = self.proj / "skills" / "dev-govern"
+        folder.mkdir(parents=True)
+        (folder / "介绍 文档.md").write_text("# Guide\n", encoding="utf-8")
+        (folder / "SKILL.md").write_text(
+            "# Example\n[Guide](介绍%20文档.md#part)\n[Guide](<介绍 文档.md>)\n"
+            "````markdown\n```sh\n[ignored](missing.md)\n```\n````\n"
+            "`[example](placeholder.md)`\n![Image](missing.png)\n",
+            encoding="utf-8",
+        )
+        result = run_py(DOCS_AUDIT_SCRIPT, "audit", cwd=self.proj)
+        self.assertEqual(result.returncode, 1)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["doc_count"], 2)
+        self.assertEqual([(i["target"], i["line"]) for i in report["issues"]], [("missing.png", 10)])
+
+    def test_committed_and_pending_changes_including_unicode_names(self) -> None:
+        git(self.proj, "config", "core.quotePath", "true")
+        cli = self.proj / "export_cli.py"
+        cli.write_text("flag = '--out'\n", encoding="utf-8")
+        (self.proj / "README.md").write_text(
+            "# Export\n```sh\npython3 export_cli.py --out result.csv\n```\n", encoding="utf-8"
+        )
+        (self.proj / "guide.md").write_text("# 目录\n参见 `新增/订单.py`\n", encoding="utf-8")
+        git(self.proj, "add", ".")
+        git(self.proj, "commit", "-qm", "initial")
+        cli.write_text("flag = '--output-file'\n", encoding="utf-8")
+        git(self.proj, "commit", "-qam", "rename export flag")
+        (self.proj / "新增").mkdir()
+        (self.proj / "新增" / "订单.py").touch()
+        result = run_py(DOCS_AUDIT_SCRIPT, "audit", "--base-ref", "HEAD~1", cwd=self.proj)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        report = json.loads(result.stdout)
+        self.assertEqual(
+            {i["doc"]: i["matched_changed_files"] for i in report["drift_candidates"]},
+            {"README.md": ["export_cli.py"], "guide.md": ["新增/订单.py"]},
+        )
+        sync = run_py(GOVERN_SCRIPT, "sync-check", "--base-ref", "HEAD~1", cwd=self.proj)
+        self.assertEqual(json.loads(sync.stdout)["changed_code_files"], ["export_cli.py", "新增/订单.py"])
+        invalid = run_py(DOCS_AUDIT_SCRIPT, "audit", "--warn-only", "--base-ref", "unknown-ref", cwd=self.proj)
+        self.assertEqual(invalid.returncode, 2)
+        self.assertFalse(json.loads(invalid.stdout)["ok"])
+
+    def test_failed_comparison_cannot_authorize_cleanup(self) -> None:
+        run_py(GOVERN_SCRIPT, "init", cwd=self.proj)
+        git(self.proj, "add", ".")
+        git(self.proj, "commit", "-qm", "init")
+        path = self.proj / ".dev" / "tasks" / "sample" / "plan.md"
+        path.parent.mkdir(parents=True)
+        path.write_text("# Unfinished work", encoding="utf-8")
+        args = ("--task-id", "sample", "--base-ref", "missing-ref")
+        check = run_py(GOVERN_SCRIPT, "sync-check", *args, cwd=self.proj)
+        self.assertFalse(json.loads(check.stdout)["ok"])
+        self.assertNotEqual(check.returncode, 0)
+        for decision in [("--docs-synced",), ("--no-doc-impact", "internal change")]:
+            result = run_py(GOVERN_SCRIPT, "finish", *args, *decision, cwd=self.proj)
+            self.assertEqual(result.returncode, 1)
+            report = json.loads(result.stdout)
+            self.assertEqual(report["blocking_reasons"][0]["type"], "GIT_COMPARISON_FAILED")
+            self.assertFalse(report["drafts_removed"])
+            self.assertTrue(path.exists())
+
     def test_docs_audit_detects_issues_drift_and_integrates_with_govern(self) -> None:
         # 1. Seed a legacy repo with an extra stray markdown file before `govern.py init`
         (self.proj / "src").mkdir()
@@ -65,17 +141,18 @@ class DevDocsScriptsTest(unittest.TestCase):
         (self.proj / "OLD_NOTES.md").write_text("# Demo App\n", encoding="utf-8")
 
         # `govern.py init` should detect non-default .md and recommend `dev-docs`
-        init_res = run_py(GOVERN_SCRIPT, "init", cwd=self.proj)
+        init_res = run_py(GOVERN_SCRIPT, "init", "--whitelist", cwd=self.proj)
         self.assertEqual(init_res.returncode, 0, init_res.stderr)
         init_data = json.loads(init_res.stdout)
         self.assertEqual(init_data["recommended_next_skill"], "dev-docs")
         self.assertIn("OLD_NOTES.md", init_data["existing_markdown_files"])
 
-        # `govern.py validate` should flag UNWHITELISTED_MARKDOWN and recommend `dev-docs`
+        # `govern.py validate` should own the whitelist violation
         val_res = run_py(GOVERN_SCRIPT, "validate", cwd=self.proj)
         self.assertEqual(val_res.returncode, 1)
         val_data = json.loads(val_res.stdout)
-        self.assertEqual(val_data["recommended_skill"], "dev-docs")
+        self.assertEqual(val_data["recommended_skill"], "dev-govern")
+        self.assertIn("UNWHITELISTED_MARKDOWN", {i["type"] for i in val_data["issues"]})
 
         git(self.proj, "add", ".")
         git(self.proj, "commit", "-m", "initial")
@@ -90,14 +167,11 @@ class DevDocsScriptsTest(unittest.TestCase):
         self.assertFalse(report["ok"])
 
         issue_types = {item["type"] for item in report["issues"]}
-        self.assertIn("UNWHITELISTED_MARKDOWN", issue_types)
-        self.assertIn("BROKEN_LINK", issue_types)
-        self.assertIn("STALE_CODE_REF", issue_types)
-        self.assertIn("DUPLICATE_TITLE", issue_types)
-        self.assertIn("EMPTY_DOC", issue_types)
-
-        # Ensure fenced block path was NOT falsely reported
-        stale_refs = {item["ref"] for item in report["issues"] if item["type"] == "STALE_CODE_REF"}
+        self.assertEqual(issue_types, {"BROKEN_LINK"})
+        self.assertEqual(
+            {item["type"] for item in report["warnings"]}, {"DUPLICATE_TITLE", "EMPTY_DOC", "STALE_CODE_REF"}
+        )
+        stale_refs = {item["ref"] for item in report["warnings"] if item["type"] == "STALE_CODE_REF"}
         self.assertEqual(stale_refs, {"src/deleted_module.py"})
 
         # Ensure README.md is surfaced as a drift candidate because it mentions src/auth_service.py

@@ -1,4 +1,4 @@
 interface:
   display_name: "项目治理"
-  short_description: "检查共享资产登记、文档白名单和任务签收状态，保护未完成的工作记录"
-  default_prompt: "请用 $dev-govern 检查项目规则和未完成任务，列出收尾前仍需解决的问题。"
+  short_description: "将工程经验转为自动化检查，精简项目规则，核实收尾条件并保留关键记录"
+  default_prompt: "请用 $dev-govern 核查重复返工、已有防错措施和未完成任务，指出可精简的规则与需要保留的实验和决策记录。"

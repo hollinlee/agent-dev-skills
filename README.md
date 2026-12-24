@@ -1,6 +1,6 @@
 # agent-dev-skills
 
-面向 GPT / Codex 的工程与科研技能。工程任务由当前会话担任主管，按交付物委派具名智能体。主管定目标、查进度、审原始产物、决定返修或换人。工作有依赖时逐项交接，只有真正独立的任务才启动蜂群。保留 [oil-dev-skills](https://github.com/oil-oil/oil-dev-skills) 和 [oil-ui](https://github.com/oil-oil/oil-ui) 的资产登记、文件边界、文档与界面检查。
+面向 GPT / Codex 的工程与科研技能。科研和工程共用 `team-orchestrator`。按目标选择专业技能，沿用项目团队的分工、资源权限和验收流程。保留 [oil-dev-skills](https://github.com/oil-oil/oil-dev-skills) 和 [oil-ui](https://github.com/oil-oil/oil-ui) 的资产登记、文件边界、文档与界面检查。
 
 ## 快速上手
 
@@ -8,15 +8,15 @@
 npx skills add hollinlee/agent-dev-skills
 ```
 
-上方命令安装远端版本。试用本地改动请直接使用本仓库的 `skills/`。工程套件建议一起安装六个 `dev-*` 目录，保留相邻布局。脚本从目标项目根目录运行，按实际安装位置替换 `skills/` 前缀。静态检查使用 Python 3.9+ 和 Git，共用 `dev-delegate/scripts/dev_contract.py`，无需调用模型。
+上方命令安装远端版本。试用本地改动请直接使用本仓库的 `skills/`。工程套件建议一起安装 `team-orchestrator` 和六个 `dev-*` 目录，保留相邻布局。脚本从目标项目根目录运行，按实际安装位置替换 `skills/` 前缀。静态检查使用 Python 3.9+ 和 Git，共用 `team-orchestrator/scripts/dev_contract.py`，无需调用模型。
 
 | 想做什么 | 在 Codex 中输入 |
 | --- | --- |
-| 完整交付 | `$dev-delegate 改造订单导出。先调研筛选与导出链路，让设计师负责交互。完成后从第二页独立试用，核对全部匹配记录。` |
-| 排查问题 | `$dev-delegate 只调查导出超时。追踪真实入口，区分事实和假设，给我最小复现。` |
-| 100× 优化 | `$dev-delegate 尝试让批量导出快 100 倍。先测基线，保持 CSV 内容、行序和错误行为。用同一批输入实测，说明收益、代价与瓶颈。` |
-| Shift Left | `$dev-delegate 这次又漏了 ID 为 0 的记录。修好并 shift left，让旧错在最早可行的检查里失败，证明合法输入仍通过。` |
-| 复杂改造 | `$dev-delegate 规划并实施导出流式化，先比较可行方案，用峰值内存和输出等价性验收。` |
+| 完整交付 | `$team-orchestrator 改造订单导出。先调研筛选与导出链路，让设计师负责交互。完成后从第二页独立试用，核对全部匹配记录。` |
+| 排查问题 | `$team-orchestrator 只调查导出超时。追踪真实入口，区分事实和假设，给我最小复现。` |
+| 100× 优化 | `$dev-optimize 尝试让批量导出快 100 倍。先测基线，保持 CSV 内容、行序和错误行为。用同一批输入实测，说明收益、代价与瓶颈。` |
+| Shift Left | `$dev-review 检查 ID 为 0 时漏记录的修复。验证旧版能复现、新版能拦截，合法输入仍通过。` |
+| 复杂改造 | `$team-orchestrator 规划并实施导出流式化，先比较可行方案，用峰值内存和输出等价性验收。` |
 | 只审不改 | `$dev-review 审查当前改动，给出能复现的回归、位置和证据缺口。不要改文件。` |
 
 ## 视觉设计基础
@@ -25,38 +25,34 @@ npx skills add hollinlee/agent-dev-skills
 
 从[六套规范的适用范围](skills/design-foundations/references/sources.md)选择当前媒介的做法。用[成品几何检查](skills/design-foundations/references/measure.md)复查真实渲染中的错位和分组，再按目标设备、印刷栏宽或投影距离目检。
 
-## 为什么保留六个工程技能
+## 团队协作与工程技能
 
-`dev-delegate` 统一管理岗位、模型档位和任务状态。其余五个技能保存可复用的方法和脚本。角色名只标识专员职责，多个同岗实例可使用同一方法。用户可以直接调用某项技能，调度仍遵循同一套规则。受派专员只完成当前交付物。
+**工程共识**　能可靠判定的规则尽早交给接口、类型、静态检查或自动化测试。优先复用现有工具，把反复出现的缺陷变成能在旧版失败、在修复后通过的检查，再用合法样例排除误拦。模型重点审查需求假设、架构取舍和工具未覆盖的行为。启发式告警供复核，未运行或未覆盖的检查单独说明。
+
+[team-orchestrator](skills/team-orchestrator/SKILL.md) 借鉴 Super-team 的工作方法，将长期成员、任务职责和执行实例分开。团队保留决策权、成员记忆与资源授权，专业技能提供具体方法。无需固定团队也可以直接使用各项技能。
 
 | 技能 | 使用时机 | 输出或检查 |
 | --- | --- | --- |
-| [dev-delegate](skills/dev-delegate/SKILL.md) | 开发入口、具名派工、优化与监督 | 依赖、模型路由、并行检查、进度和主管签收 |
-| [dev-plan](skills/dev-plan/SKILL.md) | 跨模块变更、设计取舍、需要保留的计划 | 文件范围、复用与清理项、验收条件、写入前预检 |
-| [dev-review](skills/dev-review/SKILL.md) | 审查 diff、独立试用 | 代码证据、真实入口与反例，分别出具结论 |
-| [dev-ui](skills/dev-ui/SKILL.md) | 界面设计、改版、评审 | 复用 Token、可选三方向预览、静态扫描与浏览器检查 |
-| [dev-docs](skills/dev-docs/SKILL.md) | 文档盘点和同步 | 断链、过时引用、重复文档与变更影响 |
-| [dev-govern](skills/dev-govern/SKILL.md) | 首次接入、规则治理和清理草稿 | 登记表、文档白名单、同步和收尾检查 |
+| [dev-optimize](skills/dev-optimize/SKILL.md) | 算法、系统与科研计算性能优化 | 基线与瓶颈、正确性验证、可复现的加速收益及维护成本 |
+| [dev-plan](skills/dev-plan/SKILL.md) | 技术选型、复杂缺陷、重构与迁移 | 检验关键假设，权衡简洁性和长期维护成本，按风险安排验证与回退 |
+| [dev-review](skills/dev-review/SKILL.md) | 代码与架构审查、独立试用、防复发验证 | 优先用[类型检查与自动化测试](skills/dev-review/references/checks.md)验证规则，审查设计假设和长期维护成本 |
+| [dev-ui](skills/dev-ui/SKILL.md) | 界面设计、改版、评审 | 复用 Token、可选多方案预览、静态扫描与浏览器检查 |
+| [dev-docs](skills/dev-docs/SKILL.md) | 工程文档编写、审计与同步 | 核实接口和示例、修复断链、减少重复维护 |
+| [dev-govern](skills/dev-govern/SKILL.md) | 项目规则与经验沉淀、任务收尾 | 防错措施、精简 AGENTS.md、可选登记与归档 |
 
 ### 从分工到验收
 
-| 阶段 | 怎样交接 |
-| --- | --- |
-| 调查 | Iris 查原始资料或复现条件。两个独立问题可分给两个具名实例 |
-| 设计 | Lin 定技术契约，Mira 做人物、视觉或交互设计，Quinn 用反例挑战关键假设 |
-| 实施 | Kai 按单一行为实现并自测。涉及文档时，Page 对照已确定的接口修订说明 |
-| 验收 | 主管核实产物。Vera 审查 diff，Echo 在独立上下文操作同一版本，修复后重验 |
-| 攻坚 | Sage 仅接收常规路径无法解决的具体难题，使用最高档模型。解决后交回原岗位 |
+1. 先核对项目授权、现有任务和资源占用。已有正式队列就按原流程交接，暂停或中断后先核对实际状态。见[长期团队的工作方法](skills/team-orchestrator/references/teamwork.md)。
+2. 按交付物选择长期成员或临时专员。研究中查新与反例验证可以并行，工程中先约定接口，再按文件和资源范围分工。原作者与共同作者不自审。返修后，重新核验受影响的结果。
+3. 用原始证据逐项判断。研究中的反证与明确排除路线也有价值。软件改动区分作者自测、代码审查和独立试用。按实际结果报告，不把未测项写成通过。
 
-查看[订单任务示例](skills/dev-delegate/references/team.example.json)和[主管操作指南](skills/dev-delegate/references/supervision.md)。其中页面与导出调查可以并行。两份证据签收后才设计接口。界面实现等设计交稿，审查和试用等两端整合。主管默认每 2 分钟或到里程碑检查进展，直接询问阻碍。对照产物给出差距、修正要求和复验例。反馈后同样失败就先停旧实例，再交给新实例。
-
-`supervise.py` 记录原生代理的派单与签收，提示何时跟进，检查声明过的依赖、文件和独占资源。启动、联络、停止与质量判断由主管通过宿主完成。脚本不在后台轮询。可用 `python3 skills/dev-delegate/scripts/crew.py` 查看岗位和模型档位，按需导出项目级代理配置。
+[工作台示例](skills/team-orchestrator/references/members.example.json)展示长期成员与临时专员配合。[订单导出示例](skills/team-orchestrator/references/team.example.json)展示默认岗位协作。按[主管操作指南](skills/team-orchestrator/references/supervision.md)用 `supervise.py` 记录任务依赖、成员、范围和签收。脚本只检查声明，实际启动、跟进、停机和判断由获授权的负责人组织。用 `python3 skills/team-orchestrator/scripts/crew.py` 查看默认岗位，按需导出配置。
 
 ### 小修与计划
 
-小修直接给 Kai 一项明确的修改，主管核对差异，再由 Echo 试用。只需串行交接时可省略任务记录。需要文件边界检查时直接运行 `python3 skills/dev-review/scripts/verify_gate.py --allowed-files "src/date.py,tests/test_date.py"`。只要求讨论或审查时保留源码原样。
+项目允许时，小修由有权执行的人直接完成并验证，无需建任务板。使用本地板记录实现时需安排下游独立试用。需要文件边界检查时直接运行 `python3 skills/dev-review/scripts/verify_gate.py --allowed-files "src/date.py,tests/test_date.py"`。只要求讨论或审查时保留源码原样。
 
-跨会话或复杂任务可以保留计划。下面用 `export-stream` 举例。
+探索性工作先做能改变决策的最小实验。跨模块改动重点讲清接口、迁移风险和回退条件。需要跨会话交接或脚本验收时可[保存计划](skills/dev-plan/references/plan-files.md)。下面用 `export-stream` 举例。
 
 ```bash
 python3 skills/dev-plan/scripts/init_task.py --task-id export-stream --title "降低导出内存峰值"
@@ -66,13 +62,14 @@ python3 skills/dev-review/scripts/verify_gate.py --task-id export-stream --prefl
 python3 skills/dev-review/scripts/verify_gate.py --task-id export-stream
 ```
 
-预检仅校验声明，最终静态检查针对整个未提交工作区。脚本不自动执行 `fast_checks`，也不能证明行为正确。已有用户改动应单独核对。没有登记表时，脚本默认允许的 Markdown 为 `README.md` 和 `AGENTS.md`。涉及 UI 时补实际交互，性能任务保留可比较的输入、输出与计时数据。详见[实验与纠错提示](skills/dev-delegate/references/experiments.md)。
+预检仅校验声明，最终静态检查针对整个未提交工作区。脚本不自动执行 `fast_checks`，也不能证明行为正确。已有用户改动应单独核对。仅在项目配置非空 `docs_whitelist` 时额外限制 Markdown，任务文件范围始终生效。涉及 UI 时补实际交互，性能任务保留可比较的输入、输出与计时数据。[规划时](skills/dev-plan/SKILL.md)选择最早能可靠防错的位置，[审查时](skills/dev-review/SKILL.md)用旧错与正常对照复验。
 
 ### 项目接入与迁移
 
-- 需要项目治理时运行 `python3 skills/dev-govern/scripts/govern.py init`。登记实际共享资产和正式文档。收尾前按 [dev-govern](skills/dev-govern/SKILL.md) 运行 `sync-check`，修订文档并验证。`finish` 会删除指定的任务草稿，应在验收和清理授权满足后使用。
+- [dev-govern](skills/dev-govern/SKILL.md) 支持直接巡检。按需运行 `python3 skills/dev-govern/scripts/govern.py init`，新建登记表加 `--registry`，需要初始文档白名单时用 `--whitelist`。已有登记表默认保留。
+- 收尾前运行 `sync-check` 并核实验收结果。经授权执行 `finish` 后，任务默认移到本地 `.dev/archive/`，查看 `archived_to`。需要共享的实验和决策记录另存项目长期存储。仅获准永久删除时使用 `--discard`。
 - 迁移时对照[协作模板](skills/dev-govern/references/AGENTS.example.md)，更新旧 `AGENTS.md` 中单会话、固定模型和无条件并行的约定，保留项目审批与权限。旧计划仍支持原字段。新版计划增加 `acceptance`，预检前须核实内容并把 `draft` 改为 `ready`。
-- 优先调用宿主开放的原生子代理。需要进程沙箱、Profile 或旧路由时可使用 [CLI 通道](skills/dev-delegate/references/cli.md)。同一任务只选一个通道。既有 `delegate.yaml` 仅影响 CLI，角色映射会覆盖档位映射。启动前核对模型，无法独立试用时明确标出缺口。
+- 优先调用宿主开放的原生子代理。需要进程沙箱、Profile 或旧路由时可使用 [CLI 通道](skills/team-orchestrator/references/cli.md)。同一任务只选一个通道。既有 `delegate.yaml` 仅影响 CLI，角色映射会覆盖档位映射。启动前核对模型，无法独立试用时明确标出缺口。
 - 工作方式参考 OpenAI 的[技能加载](https://learn.chatgpt.com/docs/build-skills)、[子代理](https://learn.chatgpt.com/docs/agent-configuration/subagents)和[非交互式执行](https://learn.chatgpt.com/docs/non-interactive-mode)说明。
 
 ## 工程方法与出处
@@ -86,7 +83,7 @@ Lauren Tan（@poteto）在 [All Code Is Slop (Except Mine)](https://ai.engineer/
 | [复述问题](https://x.com/poteto/status/2104744961904394699)、[领域术语](https://x.com/poteto/status/2128224903812006072)与[自动化目标](https://x.com/poteto/status/2123159537016533493) | 先明确用户结果，再选择路径和可观察指标 |
 | [pstack 实践](https://x.com/poteto/status/2097732320606507506)、[避免集中式流程](https://x.com/poteto/status/2129382835240710394)与[开源技能](https://github.com/cursor/plugins/tree/main/pstack/skills) | 用小实验解决设计争议，按任务加载方法，主管只派所需岗位 |
 
-中文辅助阅读包括[演讲译文](https://x.com/leo_xiaolei/status/2120808164962525310)、[资料索引](https://x.com/boss_leo_liu/status/2130271276753457356)与[对话示例](https://x.com/SUOHA_AI/status/2129810628533440681)。[实验提示词](skills/dev-delegate/references/experiments.md)基于这些资料改写。岗位名、模型分档、跟进时间和签收流程为本仓库的设计。
+中文辅助阅读包括[演讲译文](https://x.com/leo_xiaolei/status/2120808164962525310)、[资料索引](https://x.com/boss_leo_liu/status/2130271276753457356)与[对话示例](https://x.com/SUOHA_AI/status/2129810628533440681)。[性能优化](skills/dev-optimize/SKILL.md)与规划、审查中的 Shift Left 方法基于这些资料改写。岗位名、模型分档、跟进时间和签收流程为本仓库的设计。
 
 ## 学术科研、论文写作与汇报技能
 

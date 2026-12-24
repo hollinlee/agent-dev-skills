@@ -1,5 +1,5 @@
 # .agents/project-registry.yaml
-# 项目可复用资产、正式文档白名单与反硬编码规则的唯一登记中心。
+# 按需填写共享资产和项目检查规则。未登记的资产组可留空。
 # 由 `dev-plan`、`dev-ui`、`dev-review` 与 `dev-govern` 共同读取与校验。
 
 assets:
@@ -16,13 +16,14 @@ assets:
     # 示例: "src/components/ui/*"
     []
 
-docs_whitelist:
-  - "README.md"
-  - "AGENTS.md"
+# 省略或设为 []时不限制 Markdown。启用示例见下方，可加入 "docs/*.md" 等模式。
+# docs_whitelist:
+#   - "README.md"
+#   - "AGENTS.md"
 
 anti_hardcode:
   enable_builtin_rules: true
   custom_rules: []
 
 governance:
-  agents_md_max_lines: 120
+  agents_md_max_lines: 120  # 超过时提醒复核，不阻断验收

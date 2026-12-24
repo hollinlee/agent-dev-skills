@@ -107,7 +107,7 @@ def find_repo_root(start: Path) -> Path:
 
 
 def load_yaml(text: str) -> Dict[str, Any]:
-    dispatch_dir = Path(__file__).resolve().parents[2] / "dev-delegate" / "scripts"
+    dispatch_dir = Path(__file__).resolve().parents[2] / "team-orchestrator" / "scripts"
     if dispatch_dir.is_dir():
         sys.path.insert(0, str(dispatch_dir))
         import dev_contract  # type: ignore
@@ -139,7 +139,7 @@ def ensure_design_whitelisted(registry_path: Path) -> bool:
     raw = registry_path.read_text(encoding="utf-8")
     parsed = load_yaml(raw)
     whitelist = [str(x) for x in (parsed.get("docs_whitelist") or [])]
-    if "DESIGN.md" in whitelist:
+    if not whitelist or matches_any("DESIGN.md", whitelist):
         return False
 
     lines = raw.splitlines()
@@ -157,11 +157,9 @@ def ensure_design_whitelisted(registry_path: Path) -> bool:
             out_lines.append(f'{indent}- "DESIGN.md"')
             inserted = True
 
+    # Preserve inline lists and custom formatting. Governance reports missing entries.
     if not inserted:
-        suffix = "" if raw.endswith("\n") or not raw else "\n"
-        raw_updated = f'{raw}{suffix}\ndocs_whitelist:\n  - "README.md"\n  - "AGENTS.md"\n  - "DESIGN.md"\n'
-        registry_path.write_text(raw_updated, encoding="utf-8")
-        return True
+        return False
 
     registry_path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
     return True
@@ -195,25 +193,20 @@ def cmd_init_design(repo_root: Path, force: bool = False) -> int:
 
 def discover_changed_ui_files(repo_root: Path) -> List[Path]:
     proc = subprocess.run(
-        ["git", "status", "--porcelain", "-uall"],
+        ["git", "status", "--porcelain=v1", "-z", "--no-renames", "-uall"],
         cwd=str(repo_root),
         capture_output=True,
-        text=True,
         check=False,
     )
     if proc.returncode != 0:
-        return []
+        raise RuntimeError(os.fsdecode(proc.stderr).strip() or "git status failed")
     files: List[Path] = []
-    for raw in proc.stdout.splitlines():
-        if len(raw) < 4:
+    for raw in proc.stdout.split(b"\0"):
+        if not raw:
             continue
-        status = raw[:2]
-        if "D" in status:
+        status, rel = raw[:2], os.fsdecode(raw[3:])
+        if b"D" in status:
             continue
-        path_part = raw[3:].strip()
-        if " -> " in path_part:
-            path_part = path_part.split(" -> ", 1)[1].strip()
-        rel = path_part.strip('"')
         if rel.startswith(".dev/") or is_test_path(rel):
             continue
         full = repo_root / rel
@@ -348,6 +341,8 @@ def audit_file(
     token_patterns: Sequence[str],
     design_md_text: str,
     has_token_system: bool,
+    *,
+    project_only: bool = False,
 ) -> List[Dict[str, Any]]:
     try:
         rel_path = file_path.relative_to(repo_root).as_posix()
@@ -367,6 +362,21 @@ def audit_file(
     for line_no, raw_line in enumerate(lines, start=1):
         stripped = raw_line.strip()
         if not stripped or stripped.startswith("//") or stripped.startswith("/*") or stripped.startswith("*"):
+            continue
+
+        if has_token_system and not is_token_file and ext in MARKUP_FILE_EXTS and RAW_HEX_RE.search(raw_line):
+            findings.append(
+                {
+                    "severity": "warning",
+                    "rule_id": "RAW_STYLE_DRIFT",
+                    "file": rel_path,
+                    "line": line_no,
+                    "snippet": stripped[:140],
+                    "message": "Check this literal hex color against the project's style tokens.",
+                }
+            )
+
+        if project_only:
             continue
 
         # 1. Placeholder / fake vanity data (hard error)
@@ -416,21 +426,7 @@ def audit_file(
                     )
                     break
 
-        # 4. Raw hex color drift inside UI component markup when DESIGN.md / style_tokens exist
-        if has_token_system and not is_token_file and ext in MARKUP_FILE_EXTS:
-            if RAW_HEX_RE.search(raw_line):
-                findings.append(
-                    {
-                        "severity": "warning",
-                        "rule_id": "RAW_STYLE_DRIFT",
-                        "file": rel_path,
-                        "line": line_no,
-                        "snippet": stripped[:140],
-                        "message": "Raw hex color in UI component bypasses DESIGN.md / registered style_tokens.",
-                    }
-                )
-
-    if ext in MARKUP_FILE_EXTS:
+    if not project_only and ext in MARKUP_FILE_EXTS:
         findings.extend(detect_eyebrow_subtitle_stacks(lines, rel_path))
         findings.extend(detect_nested_rounded_boxes(content, rel_path))
 
@@ -457,7 +453,11 @@ def cmd_audit(args: argparse.Namespace, repo_root: Path) -> int:
     if args.paths:
         targets = expand_target_paths(repo_root, args.paths)
     else:
-        targets = discover_changed_ui_files(repo_root)
+        try:
+            targets = discover_changed_ui_files(repo_root)
+        except (OSError, RuntimeError) as exc:
+            print(json.dumps({"ok": False, "error": str(exc), "task_id": args.task_id}, ensure_ascii=False))
+            return 2
 
     all_findings: List[Dict[str, Any]] = []
     scanned_rel: List[str] = []
@@ -466,7 +466,9 @@ def cmd_audit(args: argparse.Namespace, repo_root: Path) -> int:
             scanned_rel.append(fpath.relative_to(repo_root).as_posix())
         except ValueError:
             scanned_rel.append(str(fpath))
-        all_findings.extend(audit_file(fpath, repo_root, token_patterns, design_text, has_token_system))
+        all_findings.extend(
+            audit_file(fpath, repo_root, token_patterns, design_text, has_token_system, project_only=args.project_only)
+        )
 
     if args.strict:
         for f in all_findings:
@@ -479,6 +481,7 @@ def cmd_audit(args: argparse.Namespace, repo_root: Path) -> int:
     report = {
         "ok": ok,
         "task_id": args.task_id,
+        "project_only": args.project_only,
         "design_md_found": design_path.is_file(),
         "registered_style_tokens": token_patterns,
         "scanned_file_count": len(scanned_rel),
@@ -501,7 +504,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     aud_p = sub.add_parser("audit", help="Scan frontend files for AI-slop patterns, nested cards, fake data, and token drift.")
     aud_p.add_argument("--task-id", help="Optional task ID for reporting context.")
-    aud_p.add_argument("--strict", action="store_true", help="Treat all warnings (eyebrows, nested boxes, gradients) as errors.")
+    aud_p.add_argument("--project-only", action="store_true", help="Only check raw colors against project token conventions.")
+    aud_p.add_argument("--strict", action="store_true", help="Treat enabled warnings as errors.")
     aud_p.add_argument("paths", nargs="*", help="Optional files or directories to audit (defaults to git-modified UI files).")
     return parser
 

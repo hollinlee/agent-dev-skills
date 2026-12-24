@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -109,8 +110,17 @@ class DevUiScriptsTest(unittest.TestCase):
         bad = run_py(BUILD_EXPLORER_SCRIPT, str(exp_dir), cwd=self.proj)
         self.assertNotEqual(bad.returncode, 0)
 
+    def test_init_design_does_not_enable_optional_whitelist(self) -> None:
+        run_py(GOVERN_SCRIPT, "init", "--registry", cwd=self.proj)
+        registry = self.proj / ".agents/project-registry.yaml"
+        original = registry.read_bytes()
+        result = run_py(UI_AUDIT_SCRIPT, "init-design", cwd=self.proj)
+        self.assertFalse(json.loads(result.stdout)["registry_whitelist_updated"])
+        self.assertEqual(registry.read_bytes(), original)
+        self.assertEqual(run_py(GOVERN_SCRIPT, "validate", cwd=self.proj).returncode, 0)
+
     def test_init_design_integrates_cleanly_with_govern_validate(self) -> None:
-        self.assertEqual(run_py(GOVERN_SCRIPT, "init", cwd=self.proj).returncode, 0)
+        self.assertEqual(run_py(GOVERN_SCRIPT, "init", "--whitelist", cwd=self.proj).returncode, 0)
 
         init_des = run_py(UI_AUDIT_SCRIPT, "init-design", cwd=self.proj)
         self.assertEqual(init_des.returncode, 0, init_des.stderr)
@@ -123,6 +133,55 @@ class DevUiScriptsTest(unittest.TestCase):
         # govern.py validate must pass because DESIGN.md was auto-added to docs_whitelist
         val = run_py(GOVERN_SCRIPT, "validate", cwd=self.proj)
         self.assertEqual(val.returncode, 0, val.stdout)
+
+    def test_ui_audit_discovers_renamed_and_untracked_ui_files(self) -> None:
+        git(self.proj, "config", "core.quotePath", "true")
+        old = self.proj / "Original.html"
+        old.write_text("<p>Lorem ipsum</p>", encoding="utf-8")
+        git(self.proj, "add", old.name)
+        git(self.proj, "commit", "-qm", "fixture")
+        git(self.proj, "mv", old.name, "订单.html")
+        untracked = "from -> to.html" if os.name != "nt" else "from to.html"
+        (self.proj / untracked).write_text("<p>已保存</p>", encoding="utf-8")
+
+        result = run_py(UI_AUDIT_SCRIPT, "audit", cwd=self.proj)
+        report = json.loads(result.stdout)
+        self.assertCountEqual(report["scanned_files"], ["订单.html", untracked])
+        self.assertEqual(result.returncode, 1)
+        findings = [(f["file"], f["rule_id"]) for f in report["findings"]]
+        self.assertEqual(findings, [("订单.html", "PLACEHOLDER_SLOP")])
+
+    def test_ui_audit_distinguishes_unavailable_git_from_clean_tree(self) -> None:
+        clean = run_py(UI_AUDIT_SCRIPT, "audit", cwd=self.proj)
+        self.assertEqual(clean.returncode, 0)
+        self.assertEqual(json.loads(clean.stdout)["scanned_files"], [])
+
+        outside = Path(self.tmp.name)
+        unavailable = run_py(UI_AUDIT_SCRIPT, "--repo-root", str(outside), "audit", cwd=outside)
+        self.assertEqual(unavailable.returncode, 2)
+        self.assertFalse(json.loads(unavailable.stdout)["ok"])
+        (outside / "sample.html").write_text("<p>已保存</p>", encoding="utf-8")
+        explicit = run_py(UI_AUDIT_SCRIPT, "audit", "sample.html", cwd=outside)
+        self.assertEqual(json.loads(explicit.stdout)["scanned_files"], ["sample.html"])
+
+    def test_project_only_skips_style_heuristics_and_keeps_token_checks(self) -> None:
+        init = run_py(UI_AUDIT_SCRIPT, "init-design", cwd=self.proj)
+        self.assertEqual(init.returncode, 0)
+        self.assertNotIn("AI 味", (self.proj / "DESIGN.md").read_text(encoding="utf-8"))
+        page = self.proj / "delete.html"
+        content = (
+            '<span class="badge">正式环境</span><h2>删除项目</h2>'
+            '<p class="description">删除后所有项目数据和访问记录将永久丢失，无法恢复。请先备份数据。</p>'
+        )
+        page.write_text(content, encoding="utf-8")
+        args = ("audit", "--project-only", "--strict", page.name)
+        result = run_py(UI_AUDIT_SCRIPT, *args, cwd=self.proj)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(json.loads(result.stdout)["scanned_files"], [page.name])
+        page.write_text(content + '<button style="color: #123456">删除</button>', encoding="utf-8")
+        result = run_py(UI_AUDIT_SCRIPT, *args, cwd=self.proj)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual([f["rule_id"] for f in json.loads(result.stdout)["findings"]], ["RAW_STYLE_DRIFT"])
 
     def test_ui_audit_catches_ai_slop_and_passes_clean_craft_ui(self) -> None:
         run_py(GOVERN_SCRIPT, "init", cwd=self.proj)

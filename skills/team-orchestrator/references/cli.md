@@ -1,15 +1,15 @@
 # Codex CLI 通道
 
-需要独立进程、明确的 CLI 沙箱或现有 Profile 时，在目标仓库运行 [codex_dispatch.py](../scripts/codex_dispatch.py)。`run` 会实际启动进程。先核对 `doctor` 中的二进制、配置来源、岗位、路由与参数。路径按安装位置调整。
+CLI 只使用临时岗位名与进程记录。长期成员绑定使用项目队列或原生任务板。需要独立进程、明确的 CLI 沙箱或现有 Profile 时，在目标仓库运行 [codex_dispatch.py](../scripts/codex_dispatch.py)。`run` 会实际启动进程。先核对 `doctor` 中的二进制、配置来源、岗位、路由与参数。路径按安装位置调整。
 
 ```bash
-dispatch=skills/dev-delegate/scripts/codex_dispatch.py
+dispatch=skills/team-orchestrator/scripts/codex_dispatch.py
 python3 "$dispatch" doctor
 python3 "$dispatch" run --role explore --task-id date-fix --prompt "定位日期跨天的调用链、复现输入和已有测试。"
 # 主管核实复现并圈定要修改的文件
 python3 "$dispatch" run --role quick --task-id date-fix \
   --allowed-files "src/date.py,tests/test_date.py" --prompt "修复跨天并证明旧错被拦住。"
-# 主管检查产物并运行项目测试，再将同一稳定版本分开交给 Vera 和 Echo
+# 主管检查产物并运行项目测试，再将同一稳定版本分开交给审查者和试用者
 python3 "$dispatch" run --role review --task-id date-fix \
   --prompt "只读核对 UTC+8 跨日边界、兼容性和回归证据。"
 python3 "$dispatch" run --role trial --task-id date-fix \

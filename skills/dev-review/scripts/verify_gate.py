@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dev-delegate" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "team-orchestrator" / "scripts"))
 from dev_contract import matches_any_pattern, read_contract
 
 BUILTIN_HARDCODE_RULES = [
@@ -314,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # 2. Markdown sprawl check (docs_whitelist)
     for rel_path in sorted(set(changed_files) | deleted_files):
-        if rel_path.lower().endswith(".md") and not matches_any_pattern(rel_path, docs_whitelist):
+        if docs_whitelist and rel_path.lower().endswith(".md") and not matches_any_pattern(rel_path, docs_whitelist):
             violations.append(
                 {
                     "type": "UNAUTHORIZED_MARKDOWN_FILE",

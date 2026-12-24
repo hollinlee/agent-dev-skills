@@ -2,6 +2,14 @@
 
 `supervise.py` 是本地登记与派工检查工具。主管实际调用宿主的启动、消息、等待和中断功能。脚本不启动代理、不在后台定时询问，也无法自行判断产物质量。短串行任务可用同样的交接规则在会话内完成。
 
+## 绑定长期成员
+
+有正式队列时按[项目分工与交接](teamwork.md)执行，避免重复记账。本地板可独立使用，示例见[工作台交互任务](members.example.json)。
+
+- `role` 指定本次职责。可选 `member` 为已核实的长期成员 ID，省略时使用岗位默认名和临时实例。可选 `skills` 列出本单需要的方法，按实际安装情况使用。字段只描述派单，不会查找私聊、启动成员、获得权限或自动安装技能。
+- 用 `coauthors` 列出额外的共同作者 ID，包括外部已有成果的作者。标识使用字母、数字、点、短横线或下划线，首位字母或数字。脚本按不区分大小写的 ID 避免同一成员并发接单，检查上游作者和共同作者不能承担下游独审或试用，两项检查不能共用成员。成员身份可跨任务保留，每张新任务单都绑定新的执行句柄。不要把长期会话 ID 当作不同任务的执行句柄。身份真实性及申报完整性由负责人核实。
+- `replace` 默认更换执行实例，长期成员不变。改派另一位长期成员时传 `--member 新ID`。已接手工作的前任保留作者记录。只向试用者提供入口、数据、版本和预期，不转发作者信息及结论。
+
 ## 先把工作拆成可验收的单项
 
 参考[订单页改版与导出](team.example.json)。从目标仓库根目录运行，按实际安装位置设置 `base`。任务说明用 JSON 数组，每项列出 `id`、`role`、`goal`、`accept`、`depends_on`、`reads`、`writes`、`resources`。空列表也要写出。`solve` 另需 `reason`。有实现时需有一个下游 `trial` 覆盖所有实现。代码审查与试用是两份独立作业。安排代码审查时，其中至少一次也应覆盖整合后的实现。
@@ -11,14 +19,14 @@
 - 调研两路可以并行。签收技术契约后，示例允许视觉设计和后端开发同时开始。前端要等设计交稿。两端整合后，独立审查与黑盒试用可以分开做。共享查询构造器若还需变更，先把它作为单独的前置作业签收。
 
 ```bash
-base=skills/dev-delegate
+base=skills/team-orchestrator
 board="$base/scripts/supervise.py"
 python3 "$board" --task-id orders init "$base/references/team.example.json" --interval 120
 python3 "$board" --task-id orders status
 python3 "$board" --task-id orders reserve page
 ```
 
-`next_batch` 是当前兼容的一批，实际数量仍受宿主限制。主管逐项 `reserve`，成功才启动。只转发返回的 `assignment` 与必要输入，不要转发整份状态或其他人的汇报。每次 `reserve` 返回新的 `attempt`，之后绑定、汇报、提交、签收、返修和换人都必须带上本次 `--attempt`。拒绝过期决策，先重读当前产物再决定。用宿主返回的真实 ID 绑定，以下 `$handle` 代表该 ID。
+`next_batch` 是当前兼容的一批，实际数量仍受宿主限制。主管逐项 `reserve`，成功才启动。只转发返回的 `assignment` 中与本项有关的内容及必要输入，不要转发整份状态或其他人的汇报。每次 `reserve` 返回新的 `attempt`，之后绑定、汇报、提交、签收、返修和换人都必须带上本次 `--attempt`。拒绝过期决策，先重读当前产物再决定。用宿主返回的真实 ID 绑定，以下 `$handle` 代表该 ID。
 
 ```bash
 python3 "$board" --task-id orders bind page --attempt 1 --handle "$handle"
@@ -29,7 +37,7 @@ python3 "$board" --task-id orders accept page --attempt 1 --note "已与第二�
 
 ## 把派单交给原生智能体
 
-1. 读取本次可用的原生工具和模型。按 `tier` 选模型，按 `name` 标识实例，给专员 `instructions`、单项任务和必要原始输入。宿主支持时用独立上下文启动，例如 `fork_turns="none"`，尤其是 Vera 与 Echo。只给 Echo 稳定的用户入口、版本、测试数据和期望。不要复制整个主管对话。
+1. 读取本次可用的原生工具和模型。在宿主与用户允许时按 `tier` 选模型，按 `name` 标识实例，给专员 `instructions`、单项任务和必要原始输入。宿主支持时用独立上下文启动，例如 `fork_turns="none"`，尤其是审查与试用。只给试用者稳定的用户入口、版本、测试数据和期望。不要复制整个主管对话。
 2. 绑定宿主返回的身份，保存 `attempt` 与 `check_in_seconds`。跟进原实例时用消息或续接功能。结果提前返回就立即核验，不必等待时限。等待中的独立工作可以继续。
 3. 每次启动前重新检查依赖、可用名额和资源。记录只保护已声明的范围，不能探测未申报的端口、外部写入或跨项目使用的同一数据库。
 
@@ -39,7 +47,7 @@ python3 "$board" --task-id orders accept page --attempt 1 --note "已与第二�
 - `submit` 只登记证据，保留范围直至主管签收。`review` 和 `trial` 提交须另带 `--verdict pass|fail|blocked`。只有主管看过产物才可 `accept`，失败或未测不能签收。
 - 需要修正时用 `revise <id> --attempt <轮次> --note "位置、差距、要求和复验例"`。重新 `reserve` 并 `bind` 同一人，使用新 `attempt`。返修已签收的上游前，先停止受影响的在途下游并释放占用。原下游结论随之失效，重测用新实例。
 - 反馈后又交出同类错误，或确认无法继续时，先在宿主中停止原实例、检查有无残留写进程，再 `replace <id> --attempt <轮次> --stopped --note "可保留产物、缺口、复验条件"`。`--stopped` 是主管对实际停机的确认，不会替你关闭线程。然后重新 `reserve`、启动新实例、用新句柄 `bind`。旧回报不得计入结果。
-- 真实的操作、诊断和环境权限由主管承担。记录保存在 `.dev/tasks/<id>/team.json`，不要写入密钥。`complete` 只表示声明的作业已签收。手工改动或环境变化后要主动重开受影响的上游，禁止沿用旧验证。
+- 实际操作、诊断和资源申请按项目权限分工。记录保存在 `.dev/tasks/<id>/team.json`，不要写入密钥。`complete` 只表示声明的作业已签收。手工改动或环境变化后要主动重开受影响的上游，禁止沿用旧验证。
 
 ## 原生具名代理
 

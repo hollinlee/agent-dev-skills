@@ -9,15 +9,17 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import sys
+import tempfile
 from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import unquote
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "dev-delegate" / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "team-orchestrator" / "scripts"))
 from dev_contract import parse_simple_yaml as load_yaml
+from dev_contract import string_list
+from git_changes import GitComparisonError, changed_paths
 from task_state import state_file_lock
 
 IGNORED_WALK_DIRS = {
@@ -102,38 +104,44 @@ def ensure_gitignore_entry(repo_root: Path, entry: str = ".dev/") -> bool:
     return True
 
 
-def cmd_init(repo_root: Path, force: bool = False) -> int:
+def cmd_init(repo_root: Path, force: bool = False, registry: bool = False, whitelist: bool = False) -> int:
     agents_dir = repo_root / ".agents"
     agents_dir.mkdir(parents=True, exist_ok=True)
 
     refs_dir = Path(__file__).resolve().parents[1] / "references"
-    delegate_ref = Path(__file__).resolve().parents[2] / "dev-delegate" / "references" / "delegate.example.yaml"
+    delegate_ref = Path(__file__).resolve().parents[2] / "team-orchestrator" / "references" / "delegate.example.yaml"
 
     created: List[str] = []
     skipped: List[str] = []
 
     targets = [
-        (agents_dir / "project-registry.yaml", refs_dir / "project-registry.example.yaml"),
         (agents_dir / "delegate.yaml", delegate_ref),
         (repo_root / "AGENTS.md", refs_dir / "AGENTS.example.md"),
     ]
+    registry_path = agents_dir / "project-registry.yaml"
+    if registry or whitelist:
+        targets.append((registry_path, refs_dir / "project-registry.example.yaml"))
     for dest, src in targets:
         rel = str(dest.relative_to(repo_root))
         if dest.exists() and not force:
             skipped.append(rel)
             continue
-        dest.write_text(src.read_text(encoding="utf-8"), encoding="utf-8")
+        content = src.read_text(encoding="utf-8")
+        if dest == registry_path and whitelist:
+            content += '\ndocs_whitelist:\n  - "README.md"\n  - "AGENTS.md"\n'
+        dest.write_text(content, encoding="utf-8")
         created.append(rel)
 
     gitignore_updated = ensure_gitignore_entry(repo_root, ".dev/")
     existing_md = find_repo_markdown_files(repo_root)
     non_default_md = [m for m in existing_md if m not in ("README.md", "AGENTS.md")]
-    next_step_hint = (
-        "Run `dev-docs` (`docs_audit.py audit --warn-only`) to inventory existing markdown files, "
-        "clean/merge stale docs, and populate `docs_whitelist`."
-        if non_default_md
-        else "Populate `.agents/project-registry.yaml` with real style_tokens, config_centers, and shared_modules."
-    )
+    settings = load_yaml(registry_path.read_text(encoding="utf-8")) if registry_path.is_file() else {}
+    enabled = bool(string_list(settings, "docs_whitelist"))
+    next_step_hint = "Use existing project conventions. Asset registration and document restrictions are optional."
+    if whitelist and not enabled:
+        next_step_hint = "Existing registry preserved. Set docs_whitelist in that file to enable restrictions."
+    elif non_default_md:
+        next_step_hint = "Use dev-docs to check existing content. Review any configured whitelist in dev-govern."
     print(
         json.dumps(
             {
@@ -141,6 +149,8 @@ def cmd_init(repo_root: Path, force: bool = False) -> int:
                 "repo_root": str(repo_root),
                 "created": created,
                 "skipped_existing": skipped,
+                "registry_found": registry_path.is_file(),
+                "whitelist_enabled": enabled,
                 "gitignore_updated": gitignore_updated,
                 "existing_markdown_files": existing_md,
                 "recommended_next_skill": "dev-docs" if non_default_md else None,
@@ -259,77 +269,6 @@ def find_broken_doc_links(repo_root: Path, md_rel: str, content: str) -> List[Di
                     }
                 )
     return issues
-
-
-def get_git_changes(repo_root: Path, base_ref: Optional[str] = None) -> Tuple[List[str], List[str], bool]:
-    """Return (changed_or_added_files, deleted_files, git_available) excluding .dev/."""
-    active: Set[str] = set()
-    deleted: Set[str] = set()
-
-    proc = subprocess.run(
-        ["git", "status", "--porcelain", "-uall"],
-        cwd=str(repo_root),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        return [], [], False
-
-    for raw in proc.stdout.splitlines():
-        if len(raw) < 4:
-            continue
-        status = raw[:2]
-        path_part = raw[3:].strip()
-        if " -> " in path_part:
-            old_p, new_p = path_part.split(" -> ", 1)
-            old_p = old_p.strip().strip('"')
-            new_p = new_p.strip().strip('"')
-            if not old_p.startswith(".dev/"):
-                deleted.add(old_p)
-            if not new_p.startswith(".dev/"):
-                active.add(new_p)
-            continue
-        rel_path = path_part.strip('"')
-        if rel_path.startswith(".dev/"):
-            continue
-        if "D" in status:
-            deleted.add(rel_path)
-        else:
-            active.add(rel_path)
-
-    if base_ref:
-        diff_proc = subprocess.run(
-            ["git", "diff", "--name-status", base_ref],
-            cwd=str(repo_root),
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if diff_proc.returncode == 0:
-            for raw in diff_proc.stdout.splitlines():
-                parts = raw.split("\t")
-                if len(parts) < 2:
-                    continue
-                code = parts[0].strip()
-                if code.startswith("R") and len(parts) >= 3:
-                    old_p, new_p = parts[1].strip(), parts[2].strip()
-                    if not old_p.startswith(".dev/"):
-                        deleted.add(old_p)
-                    if not new_p.startswith(".dev/"):
-                        active.add(new_p)
-                else:
-                    rel_p = parts[1].strip()
-                    if rel_p.startswith(".dev/"):
-                        continue
-                    if code == "D":
-                        deleted.add(rel_p)
-                    else:
-                        active.add(rel_p)
-
-    # If a path was re-created/modified after deletion, treat as active rather than deleted.
-    deleted = {p for p in deleted if not (repo_root / p).exists()}
-    return sorted(active), sorted(deleted), True
 
 
 def _is_specific_filename(rel_path: str) -> bool:
@@ -472,14 +411,12 @@ def run_doc_sync_check(
     task_id: Optional[str] = None,
     base_ref: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Audit whitelisted docs against task plan cleanup_targets and current git diff to prevent stale docs."""
+    """Audit project docs against task plan cleanup_targets and current git diff to prevent stale docs."""
     registry_path = repo_root / ".agents" / "project-registry.yaml"
     registry: Dict[str, Any] = (
         load_yaml(registry_path.read_text(encoding="utf-8")) if registry_path.is_file() else {}
     )
-    docs_whitelist = [
-        str(x).strip() for x in (registry.get("docs_whitelist") or ["README.md", "AGENTS.md"]) if str(x).strip()
-    ]
+    docs_whitelist = string_list(registry, "docs_whitelist")
 
     plan_found = False
     plan_title = ""
@@ -494,9 +431,18 @@ def run_doc_sync_check(
             allowed_files = [str(x).strip() for x in (fm.get("allowed_files") or []) if str(x).strip()]
             cleanup_targets = [str(x).strip() for x in (fm.get("cleanup_targets") or []) if str(x).strip()]
 
-    active_files, deleted_files, git_available = get_git_changes(repo_root, base_ref=base_ref)
+    try:
+        paths = changed_paths(repo_root, base_ref)
+    except GitComparisonError as exc:
+        return {
+            "ok": False, "task_id": task_id, "base_ref": base_ref,
+            "git_available": False, "error": str(exc),
+        }
+    active_files, deleted_files = [], []
+    for path in paths:
+        (active_files if os.path.lexists(repo_root / path) else deleted_files).append(path)
     repo_md_files = find_repo_markdown_files(repo_root)
-    whitelisted_docs = [md for md in repo_md_files if _matches_any(md, docs_whitelist)]
+    whitelisted_docs = [md for md in repo_md_files if not docs_whitelist or _matches_any(md, docs_whitelist)]
 
     active_set = set(active_files)
     modified_docs = [doc for doc in whitelisted_docs if doc in active_set]
@@ -545,7 +491,7 @@ def run_doc_sync_check(
         "ok": len(stale_doc_issues) == 0,
         "repo_root": str(repo_root),
         "task_id": task_id,
-        "git_available": git_available,
+        "git_available": True,
         "base_ref": base_ref,
         "plan_found": plan_found,
         "plan_title": plan_title,
@@ -555,13 +501,14 @@ def run_doc_sync_check(
         "deleted_files": deleted_files,
         "modified_docs": modified_docs,
         "registry_modified": registry_modified,
+        "whitelist_enabled": bool(docs_whitelist),
         "whitelisted_docs": doc_summaries,
         "stale_doc_issue_count": len(stale_doc_issues),
         "stale_doc_issues": stale_doc_issues,
         "reconciliation_checklist": [
-            "Audit every whitelisted doc (especially ones with mentions_changed_files or stale_issue_count > 0) against plan.md and git diff.",
+            "Review the listed documents (especially ones with mentions_changed_files or stale_issue_count > 0) against plan.md and git diff.",
             "Rewrite or delete outdated behavior descriptions, commands, paths, and examples in-place — never append new notes while leaving contradictory old sections.",
-            "Register newly added shared modules/tokens/config centers and remove deleted asset paths in .agents/project-registry.yaml.",
+            "If using an asset registry, update affected entries.",
             "Run `govern.py finish --task-id <task-id> --docs-synced` (or `--no-doc-impact \"<reason>\"` if verified zero doc impact) to clean up .dev/tasks/<task-id>/.",
         ],
     }
@@ -570,16 +517,8 @@ def run_doc_sync_check(
 def run_validation(repo_root: Path) -> Dict[str, Any]:
     registry_path = repo_root / ".agents" / "project-registry.yaml"
     issues: List[Dict[str, Any]] = []
-    if not registry_path.is_file():
-        issues.append(
-            {
-                "type": "MISSING_REGISTRY",
-                "message": "Missing `.agents/project-registry.yaml`. Run `govern.py init`.",
-            }
-        )
-        return {"ok": False, "issue_count": len(issues), "issues": issues}
-
-    registry = load_yaml(registry_path.read_text(encoding="utf-8"))
+    warnings = []
+    registry = load_yaml(registry_path.read_text(encoding="utf-8")) if registry_path.is_file() else {}
     assets = registry.get("assets") or {}
     for group_name in ("style_tokens", "config_centers", "shared_modules"):
         for pat in _extract_asset_paths(assets.get(group_name)):
@@ -605,7 +544,7 @@ def run_validation(repo_root: Path) -> Dict[str, Any]:
                         }
                     )
 
-    docs_whitelist = [str(x).strip() for x in (registry.get("docs_whitelist") or []) if str(x).strip()]
+    docs_whitelist = string_list(registry, "docs_whitelist")
     for doc_pat in docs_whitelist:
         if not _has_glob(doc_pat) and doc_pat not in ("README.md", "AGENTS.md"):
             if not (repo_root / doc_pat).exists():
@@ -618,7 +557,7 @@ def run_validation(repo_root: Path) -> Dict[str, Any]:
                 )
 
     for md_rel in find_repo_markdown_files(repo_root):
-        if not _matches_any(md_rel, docs_whitelist):
+        if docs_whitelist and not _matches_any(md_rel, docs_whitelist):
             issues.append(
                 {
                     "type": "UNWHITELISTED_MARKDOWN",
@@ -637,29 +576,34 @@ def run_validation(repo_root: Path) -> Dict[str, Any]:
                 except UnicodeDecodeError:
                     pass
 
-    max_lines = int(((registry.get("governance") or {}).get("agents_md_max_lines")) or 120)
+    max_lines = int((registry.get("governance") or {}).get("agents_md_max_lines", 120))
     agents_md = repo_root / "AGENTS.md"
     if agents_md.is_file():
         line_count = len(agents_md.read_text(encoding="utf-8").splitlines())
-        if line_count > max_lines:
-            issues.append(
+        if max_lines > 0 and line_count > max_lines:
+            warnings.append(
                 {
                     "type": "AGENTS_MD_BLOAT",
                     "path": "AGENTS.md",
                     "line_count": line_count,
                     "max_lines": max_lines,
-                    "message": f"AGENTS.md has {line_count} lines (budget: {max_lines}). Trim or move details to whitelisted docs.",
+                    "message": f"AGENTS.md has {line_count} lines (budget: {max_lines}). Check for duplicated or obsolete instructions before trimming.",
                 }
             )
 
-    doc_issue_types = {"UNWHITELISTED_MARKDOWN", "MISSING_WHITELISTED_DOC", "AGENTS_MD_BLOAT"}
-    has_doc_issues = any(item.get("type") in doc_issue_types for item in issues)
+    recommended = None
+    if issues:
+        recommended = "dev-docs" if all(item["type"] == "BROKEN_DOC_LINK" for item in issues) else "dev-govern"
     return {
         "ok": len(issues) == 0,
         "repo_root": str(repo_root),
         "issue_count": len(issues),
         "issues": issues,
-        "recommended_skill": "dev-docs" if has_doc_issues else None,
+        "registry_found": registry_path.is_file(),
+        "whitelist_enabled": bool(docs_whitelist),
+        "warning_count": len(warnings),
+        "warnings": warnings,
+        "recommended_skill": recommended,
     }
 
 
@@ -739,12 +683,32 @@ def cmd_status(repo_root: Path) -> int:
     return 0
 
 
+def archive_task(repo_root: Path, task_dir: Path) -> str:
+    """Move one completed task intact, without overwriting an earlier run."""
+    archive = repo_root / ".dev" / "archive"
+    if archive.resolve() != archive:
+        raise OSError("Refusing a linked archive directory.")
+    archive.mkdir(exist_ok=True)
+    container = Path(tempfile.mkdtemp(prefix=f"{task_dir.name}-", dir=archive))
+    destination = container / task_dir.name
+    ignore = container / ".gitignore"
+    try:
+        ignore.write_text("*\n", encoding="utf-8")
+        task_dir.rename(destination)
+    except OSError:
+        ignore.unlink(missing_ok=True)
+        container.rmdir()
+        raise
+    return destination.relative_to(repo_root).as_posix()
+
+
 def cmd_finish(
     repo_root: Path,
     task_id: str,
     docs_synced: bool = False,
     no_doc_impact: Optional[str] = None,
     base_ref: Optional[str] = None,
+    discard: bool = False,
 ) -> int:
     if not SAFE_TASK_ID_RE.match(task_id):
         print(json.dumps({"ok": False, "error": f"Invalid task_id '{task_id}'."}), file=sys.stderr)
@@ -768,8 +732,16 @@ def cmd_finish(
         )
         return 2
 
-    # Always inspect docs & plan BEFORE deleting .dev/tasks/<task-id>/ so drafts are never lost prematurely.
+    # Check the plan and original evidence before moving or removing the task.
     sync_report = run_doc_sync_check(repo_root, task_id=task_id, base_ref=base_ref)
+    if not sync_report["git_available"]:
+        result = {
+            "ok": False, "task_id": task_id, "drafts_removed": False,
+            "blocking_reasons": [{"type": "GIT_COMPARISON_FAILED", "message": sync_report["error"]}],
+            "sync_check": sync_report,
+        }
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 1
     blocking_reasons: List[Dict[str, Any]] = []
 
     if not docs_synced and no_doc_impact is None:
@@ -777,7 +749,7 @@ def cmd_finish(
             {
                 "type": "DOC_SYNC_REQUIRED",
                 "message": (
-                    "Refusing to delete task drafts before documentation reconciliation. "
+                    "Refusing to close the task before documentation reconciliation. "
                     "Review `whitelisted_docs` against `plan.md` and `git diff`, update affected canonical docs "
                     "in-place (removing outdated descriptions), then re-run `finish` with `--docs-synced` "
                     "or `--no-doc-impact \"<reason>\"`."
@@ -791,7 +763,7 @@ def cmd_finish(
                 "type": "STALE_DOC_REFERENCES",
                 "count": len(sync_report["stale_doc_issues"]),
                 "message": (
-                    "Whitelisted docs still contain stale references to removed files/symbols or broken local links. "
+                    "Checked documents still contain stale references to removed files/symbols or broken local links. "
                     "Fix all `stale_doc_issues` to prevent new-implementation / old-documentation drift."
                 ),
             }
@@ -803,8 +775,8 @@ def cmd_finish(
             {
                 "type": "NO_DOC_EDITS_DETECTED",
                 "message": (
-                    "`--docs-synced` was passed alongside uncommitted code changes, but no whitelisted `.md` doc "
-                    "was modified. Update affected whitelisted docs first, or pass `--no-doc-impact \"<reason>\"` "
+                    "`--docs-synced` was passed alongside uncommitted code changes, but no checked `.md` doc "
+                    "was modified. Update affected documents first, or pass `--no-doc-impact \"<reason>\"` "
                     "if you verified no canonical doc requires updates."
                 ),
             }
@@ -821,7 +793,10 @@ def cmd_finish(
         )
 
     task_dir = repo_root / ".dev" / "tasks" / task_id
-    removed = False
+    archive_path = None
+    if task_dir.resolve() != task_dir:
+        print(json.dumps({"ok": False, "drafts_removed": False, "error": "Refusing a linked task directory."}))
+        return 1
     exists = task_dir.is_dir()
     with state_file_lock(task_dir) if exists else nullcontext():
         if exists:
@@ -838,8 +813,14 @@ def cmd_finish(
             print(json.dumps(result, indent=2, ensure_ascii=False))
             return 1
         if exists:
-            shutil.rmtree(task_dir)
-            removed = True
+            try:
+                if discard:
+                    shutil.rmtree(task_dir)
+                else:
+                    archive_path = archive_task(repo_root, task_dir)
+            except OSError as exc:
+                print(json.dumps({"ok": False, "drafts_removed": False, "error": str(exc)}, ensure_ascii=False))
+                return 1
 
     warnings: List[str] = []
     if no_doc_impact is not None:
@@ -848,14 +829,16 @@ def cmd_finish(
         ]
         if mentioning_docs:
             warnings.append(
-                f"`--no-doc-impact` was used while whitelisted doc(s) {mentioning_docs} mention changed files; "
+                f"`--no-doc-impact` was used while document(s) {mentioning_docs} mention changed files; "
                 "double-check that their behavior descriptions remain accurate."
             )
 
     result = {
         "ok": True,
         "task_id": task_id,
-        "drafts_removed": removed,
+        "drafts_removed": exists,  # Compatibility: removed from the active task list.
+        "archived_to": archive_path,
+        "discarded": exists and discard,
         "doc_sync_mode": "docs_synced" if docs_synced else "no_doc_impact",
         "no_doc_impact_reason": no_doc_impact.strip() if no_doc_impact is not None else None,
         "modified_docs": sync_report["modified_docs"],
@@ -872,7 +855,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--repo-root", help="Override repository root.")
     sub = parser.add_subparsers(dest="subcommand", required=True)
 
-    init_p = sub.add_parser("init", help="Bootstrap .agents/project-registry.yaml, delegate.yaml, and AGENTS.md.")
+    init_p = sub.add_parser("init", help="Bootstrap project instructions and optional governance settings.")
+    init_p.add_argument("--registry", action="store_true", help="Create an optional project asset registry.")
+    init_p.add_argument("--whitelist", action="store_true", help="Create a registry with README.md and AGENTS.md allowed.")
     init_p.add_argument("--force", action="store_true", help="Overwrite existing files.")
 
     sub.add_parser("validate", help="Audit registered asset paths, markdown whitelist, broken links, and AGENTS.md line budget.")
@@ -880,37 +865,40 @@ def build_parser() -> argparse.ArgumentParser:
 
     sync_p = sub.add_parser(
         "sync-check",
-        help="Audit whitelisted docs against plan cleanup_targets and git diff before finishing a task.",
+        help="Audit project docs against plan cleanup_targets and git diff before finishing a task.",
     )
     sync_p.add_argument("--task-id", help="Optional task slug under .dev/tasks/<task-id>/.")
     sync_p.add_argument("--base-ref", help="Optional git ref (e.g. HEAD~1 or main) to include committed changes.")
 
     fin_p = sub.add_parser(
         "finish",
-        help="Verify doc reconciliation & repo validation, then delete .dev/tasks/<task-id>/ drafts.",
+        help="Verify completion and move the task to .dev/archive/ by default.",
     )
     fin_p.add_argument("--task-id", required=True)
+    fin_p.add_argument("--discard", action="store_true", help="Delete the task permanently instead of archiving it.")
     fin_p.add_argument(
         "--docs-synced",
         action="store_true",
-        help="Confirm affected whitelisted docs were updated in-place to match the new implementation.",
+        help="Confirm affected docs were updated in-place to match the new implementation.",
     )
     fin_p.add_argument(
         "--no-doc-impact",
         default=None,
-        help="Explicit reason why no whitelisted doc required edits after auditing them.",
+        help="Reason no checked document required an update.",
     )
     fin_p.add_argument("--base-ref", help="Optional git ref (e.g. HEAD~1 or main) to include committed changes.")
     return parser
 
 
-def main(argv: Optional[List[str]] = None) -> int:
+def run(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     repo_root = Path(args.repo_root).resolve() if args.repo_root else find_repo_root(Path.cwd())
+    if not repo_root.is_dir():
+        raise ValueError(f"Missing project directory: {repo_root}")
 
     if args.subcommand == "init":
-        return cmd_init(repo_root, force=args.force)
+        return cmd_init(repo_root, force=args.force, registry=args.registry, whitelist=args.whitelist)
     if args.subcommand == "validate":
         return cmd_validate(repo_root)
     if args.subcommand == "sync-check":
@@ -924,8 +912,17 @@ def main(argv: Optional[List[str]] = None) -> int:
             docs_synced=args.docs_synced,
             no_doc_impact=args.no_doc_impact,
             base_ref=args.base_ref,
+            discard=args.discard,
         )
     return 2
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    try:
+        return run(argv)
+    except (ValueError, OSError) as exc:
+        print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+        return 2
 
 
 if __name__ == "__main__":

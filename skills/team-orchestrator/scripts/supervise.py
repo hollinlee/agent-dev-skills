@@ -33,6 +33,35 @@ def text(value):
     return isinstance(value, str) and bool(value.strip())
 
 
+def valid_id(value):
+    return text(value) and bool(SAFE_TASK_ID_RE.fullmatch(value))
+
+
+def check_independence(jobs, events=()):
+    """Check declared identities independently of transient host handles and role aliases."""
+    graph = {key: job["spec"]["depends_on"] for key, job in jobs.items()}
+    contributors = {}
+    checkers = {}
+    for event in events:
+        if event["action"] == "bind" and event.get("member"):
+            role = jobs[event["job"]]["spec"]["role"]
+            if role in CHECKERS:
+                checkers[event["member"].casefold()] = role
+    for key in TopologicalSorter(graph).static_order():
+        spec = jobs[key]["spec"]
+        member = spec.get("member", "").casefold()
+        authors = {person.casefold() for person in spec.get("coauthors", [])}
+        for dep in graph[key]:
+            authors.update(contributors[dep])
+        role = spec["role"]
+        if member and role in CHECKERS:
+            require(member not in authors, f"{key}: an author cannot independently check their own work.")
+            require(checkers.setdefault(member, role) == role, "Use different members for review and trial.")
+        if member and role not in CHECKERS:
+            authors.add(member)
+        contributors[key] = authors
+
+
 def initialize(spec, interval, root):
     require(isinstance(spec, list) and spec, "Provide a nonempty JSON array of assignments.")
     require(interval > 0, "Check-in interval must be positive.")
@@ -42,6 +71,9 @@ def initialize(spec, interval, root):
         fields = {
             "id",
             "role",
+            "member",
+            "coauthors",
+            "skills",
             "goal",
             "accept",
             "reads",
@@ -58,6 +90,11 @@ def initialize(spec, interval, root):
         )
         role = item.get("role")
         require(text(role) and role in ROLES, f"Unknown role for {key}")
+        if "member" in item:
+            require(valid_id(item["member"]), f"Invalid member ID for {key}")
+        for field in ("coauthors", "skills"):
+            values = item.get(field, [])
+            require(isinstance(values, list) and all(map(valid_id, values)), f"Invalid {field} for {key}")
         require(text(item.get("goal")) and text(item.get("accept")), f"Missing goal or accept for {key}")
         deps = item.get("depends_on")
         require(isinstance(deps, list) and all(map(text, deps)), f"{key} must declare depends_on.")
@@ -69,12 +106,12 @@ def initialize(spec, interval, root):
         if role == "docs":
             require(
                 all(p.lower().endswith((".md", ".rst", ".txt", ".mdx")) for p in item["writes"]),
-                "Declare document paths for Page.",
+                "Declare document paths for docs.",
             )
         if "parallel" in item:
             require(text(item["parallel"]), "Use a group name only for explicitly independent jobs.")
         if role == "solve":
-            require(text(item.get("reason")), "Sage needs a specific reason for escalation.")
+            require(text(item.get("reason")), "Provide a specific reason for escalation.")
         jobs[key] = {"spec": item, "state": "waiting", "generation": 1, "handle": None}
     graph = {key: j["spec"]["depends_on"] for key, j in jobs.items()}
     parents = {}
@@ -92,12 +129,14 @@ def initialize(spec, interval, root):
             not reviews or any(builds <= parents[k] for k in reviews),
             "Schedule the final review downstream of all implementation jobs.",
         )
+    check_independence(jobs)
     return {"interval": interval, "jobs": jobs, "events": []}
 
 
 def name(job):
     spec = job["spec"]
-    return f"{ROLES[spec['role']]['name']}-{spec['id']}-{job['generation']}"
+    label = spec.get("member") or ROLES[spec["role"]]["name"]
+    return f"{label}-{spec['id']}-{job['generation']}"
 
 
 def blocked(job, active, jobs, root):
@@ -107,6 +146,8 @@ def blocked(job, active, jobs, root):
             return f"Waiting for supervisor acceptance of {dep}"
     for previous in active:
         other = previous["spec"]
+        if item.get("member") and item["member"].casefold() == other.get("member", "").casefold():
+            return f"Member busy on {other['id']}"
         if not item.get("parallel") or item["parallel"] != other.get("parallel"):
             return f"Serial with {other['id']}"
         reason = conflict(item, other, root=root)
@@ -138,6 +179,7 @@ def status(board, root):
             k: {
                 "name": name(j),
                 "role": j["spec"]["role"],
+                "member": j["spec"].get("member"),
                 "state": j["state"],
                 "handle": j["handle"],
                 "attempt": j.get("attempt"),
@@ -175,6 +217,8 @@ def transition(board, args, root):
     spec, state = job["spec"], job["state"]
     role = spec["role"]
     event = {"time": time.time(), "job": args.job, "name": name(job), "action": action}
+    event["member"] = spec.get("member")
+    require(args.member is None or action == "replace", "--member applies only to replace.")
     if action != "reserve":
         require(
             args.attempt is not None and args.attempt == job.get("attempt"), "Missing or stale --attempt number."
@@ -227,6 +271,14 @@ def transition(board, args, root):
                 "Replace a current worker only.",
             )
             require(args.stopped, "Confirm that the old worker has stopped before handing off.")
+            if args.member is not None:
+                require(valid_id(args.member), "Invalid replacement member ID.")
+                old = spec.get("member")
+                if old and old.casefold() != args.member.casefold() and role not in CHECKERS and job["handle"]:
+                    spec.setdefault("coauthors", []).append(old)
+                spec["member"] = args.member
+                check_independence(jobs, board["events"])
+                event["next_member"] = args.member
             event["previous_handle"] = job["handle"]
             job.update(state="waiting", generation=job["generation"] + 1, handle=None, revised=False, verdict=None)
         job["note"] = args.note
@@ -246,6 +298,7 @@ def main():
     )
     parser.add_argument("job", nargs="?", help="Job ID, or path to the assignments JSON for init.")
     parser.add_argument("--handle")
+    parser.add_argument("--member", help="New stable member ID on replacement. Omit to keep the current member.")
     parser.add_argument(
         "--attempt",
         type=int,
@@ -287,7 +340,7 @@ def main():
                     "assignment": {
                         **job["spec"],
                         "tier": ROLES[role]["tier"],
-                        "instructions": instructions(role),
+                        "instructions": instructions(role, job["spec"].get("member")),
                         "check_in_seconds": board["interval"],
                         "name": name(job),
                         "attempt": job["attempt"],

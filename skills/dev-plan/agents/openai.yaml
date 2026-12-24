@@ -1,4 +1,4 @@
 interface:
-  display_name: "技术方案"
-  short_description: "根据调研证据拆分依赖和改动范围，制定有反例和实测标准的方案"
-  default_prompt: "请用 $dev-plan 规划这项改动，说明接口取舍、实施顺序和可操作的验收条件。"
+  display_name: "技术架构与规划"
+  short_description: "检验关键假设，比较简洁性和长期维护成本，按风险安排实施、验收与回退"
+  default_prompt: "请用 $dev-plan 评估这项改动，指出最值得验证的假设，推荐维护成本合理的简单方案，并说明怎样验收。"
